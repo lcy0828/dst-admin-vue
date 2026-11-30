@@ -55,7 +55,8 @@ const accountMessages = {
   PASSWORD_TOO_LONG: ['密码不能超过 72 字节。', 'The password must not exceed 72 bytes.'],
   PASSWORD_UNCHANGED: ['请使用与当前密码不同的新密码。', 'Choose a new password different from the current one.'],
   SETUP_REQUIRED: ['请先完成管理员账户设置。', 'Complete administrator account setup first.'],
-  SETUP_COMPLETE: ['管理员账户已创建，请登录后继续。', 'The administrator account already exists. Sign in to continue.']
+  SETUP_COMPLETE: ['管理员账户已创建，请登录后继续。', 'The administrator account already exists. Sign in to continue.'],
+  JOB_NOT_CANCELABLE: ['任务已进入执行阶段或已结束，请查看当前进度。', 'The task is already executing or has ended. Check its current status.']
 }
 
 export function requestErrorMessage(error, locale = currentSharedUiLocale()) {

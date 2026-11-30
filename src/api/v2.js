@@ -560,6 +560,7 @@ export const jobsV2API = {
   get: jobId => client.get(`/jobs/${encode(jobId)}`),
   controlPlaneGet: jobId => client.get(`/jobs/${encode(jobId)}`, { runtimeTarget: false }),
   cancel: jobId => client.post(`/jobs/${encode(jobId)}/cancel`),
+  controlPlaneCancel: jobId => client.post(`/jobs/${encode(jobId)}/cancel`, {}, { runtimeTarget: false }),
   eventsURL: (after = '') => (
     after ? `${baseURL}/jobs/events?after=${encode(after)}` : `${baseURL}/jobs/events`
   )

@@ -1,15 +1,17 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { modsV2API, roomsV2API, runtimeTargetsV2API } from '@/api/v2'
+import { jobsV2API, modsV2API, roomsV2API, runtimeTargetsV2API } from '@/api/v2'
 import { useGameUpdate } from '@/composables/useGameUpdate'
 import { useSoftwareUpdate } from '@/composables/useSoftwareUpdate'
 import { softwareUpdateTask } from '@/lib/softwareUpdate.mjs'
 import { gameReleaseIsTerminal } from '@/lib/gameRelease.mjs'
 import { useSharedJobStatus } from '@/composables/useGlobalJobStatus'
-import { isTaskProgressJob, taskProgress, readableTaskText } from '@/lib/taskProgress.mjs'
+import { canCancelProgressJob, isActiveJob, isTaskProgressJob, taskProgress, readableTaskText } from '@/lib/taskProgress.mjs'
 import { globalJobWarning } from '@/lib/globalJobs.mjs'
 import { globalJobKindLabel } from '@/i18n/globalJobMessages'
 import { useI18n } from 'vue-i18n'
+import { toast } from 'vue-sonner'
+import { requestErrorMessage } from '@/lib/requestErrors.mjs'
 import TaskProgressDock from './TaskProgressDock.vue'
 
 const {
@@ -48,6 +50,34 @@ const candidates = computed(() => {
 })
 const selectedRelease = computed(() => gameRecords.value.find(record => record.id === selected.value?.id || record.sourceJobId === selected.value?.id || record.currentJobId === selected.value?.id) || null)
 const selected = computed(() => candidates.value.find(job => job.id === focusedJobId.value) || candidates.value[0])
+const pendingCancel = ref(new Set())
+watch(activeJobs, jobs => {
+  for (const id of pendingCancel.value) {
+    if (!jobs.some(job => job.id === id && !job.cancelRequested)) pendingCancel.value.delete(id)
+  }
+})
+const canceling = computed(() => selected.value?.kind === 'software.update'
+  ? softwareUpdate.state.canceling
+  : isActiveJob(selected.value) && (selected.value.cancelRequested || pendingCancel.value.has(selected.value.id)))
+const cancelable = computed(() => selected.value?.kind === 'software.update'
+  ? !softwareUpdate.state.acting && ['downloading', 'verifying', 'prepared'].includes(softwareUpdate.state.snapshot?.operation?.phase)
+  : canCancelProgressJob(selected.value))
+
+async function cancelSelected() {
+  const job = selected.value
+  if (!cancelable.value || canceling.value) return
+  if (job.kind === 'software.update') {
+    await softwareUpdate.cancel()
+    return
+  }
+  pendingCancel.value.add(job.id)
+  try {
+    await jobsV2API.controlPlaneCancel(job.id)
+  } catch (error) {
+    pendingCancel.value.delete(job.id)
+    toast.error(requestErrorMessage(error))
+  }
+}
 const targetLabels = ref({ local: t('servers.list.targets.local') })
 const modMetadata = ref({})
 const metadataRequested = new Set()
@@ -133,9 +163,9 @@ watch(() => [selected.value?.id, selected.value && taskProgress(selected.value).
     :target-labels="targetLabels"
     :mod-metadata="modMetadata"
     :connected="selected.kind === 'software.update' ? !softwareUpdate.state.reconnecting && !softwareUpdate.state.retrying : connected"
-    :cancelable="selected.kind === 'software.update' && !softwareUpdate.state.acting && ['downloading', 'verifying', 'prepared'].includes(softwareUpdate.state.snapshot?.operation?.phase)"
-    :canceling="softwareUpdate.state.canceling"
-    @cancel="softwareUpdate.cancel()"
+    :cancelable="cancelable"
+    :canceling="canceling"
+    @cancel="cancelSelected"
     :other-count="Math.max(0, candidates.filter(item => ['queued', 'running'].includes(item.status)).length - (['running', 'queued'].includes(selected.status) ? 1 : 0))"
     @tasks="taskListOpen = true"
     @select="focusedJobId = $event"

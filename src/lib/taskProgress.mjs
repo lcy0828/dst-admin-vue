@@ -1,14 +1,23 @@
 import { globalJobTransfer } from './globalJobs.mjs'
 
 export const isRoomModUpdate = job => job?.kind === 'mod.update.activate'
-const modProgressKinds = new Set(['mod.update.activate', 'mod.installation.download', 'mod.installation.update', 'mod.installation.update-all', 'mod.room.add', 'mod.install', 'mod.download', 'mod.update'])
+const modProgressKinds = new Set(['mod.update.check', 'mod.update.activate', 'mod.installation.download', 'mod.installation.update', 'mod.installation.update-all', 'mod.room.add', 'mod.install', 'mod.download', 'mod.update'])
+const cancellableModJobs = new Set(['mod.update.check', 'mod.update.activate', 'mod.installation.download', 'mod.installation.update', 'mod.installation.update-all', 'mod.download'])
 export const isModProgressJob = job => modProgressKinds.has(job?.kind)
 const worldProgressKinds = new Set(['room.start', 'room.restart', 'rooms.start', 'rooms.restart'])
 export const isWorldProgressJob = job => worldProgressKinds.has(job?.kind)
+const isStopJob = job => ['room.stop', 'rooms.stop'].includes(job?.kind)
 export const isGameProgressJob = job => ['game.release', 'game.release.retry'].includes(job?.kind)
 export const isSoftwareProgressJob = job => job?.kind === 'software.update'
-export const isTaskProgressJob = job => isModProgressJob(job) || isWorldProgressJob(job) || isGameProgressJob(job) || isSoftwareProgressJob(job)
+export const isTaskProgressJob = job => isModProgressJob(job) || isWorldProgressJob(job) || isStopJob(job) || isGameProgressJob(job) || isSoftwareProgressJob(job)
 export const isActiveJob = job => ['queued', 'running'].includes(job?.status)
+
+export function canCancelProgressJob(job) {
+  if (!isActiveJob(job) || job.cancelRequested) return false
+  const stage = job.progressDetail?.stage
+  if (job.kind === 'room.stop') return job.status === 'queued' || stage === 'room.waiting'
+  return cancellableModJobs.has(job.kind) && stage === 'mod.cache'
+}
 
 export function modDownloadGroups(job = {}, metadata = {}) {
   const detail = job.progressDetail || {}
@@ -97,9 +106,11 @@ export function taskProgress(job = {}) {
   const start = lifecycle && job.kind.endsWith('.start')
   const restart = !job.kind || isRoomModUpdate(job) || lifecycle && !start
   const detail = job.progressDetail || {}
+  const waitingForRoom = detail.stage === 'room.waiting'
+  const stopping = isStopJob(job)
   const worldProgress = worldRestartProgress(job)
   const downloading = detail.stage === 'mod.cache' || (!detail.stage && progress >= 10 && progress < 65)
-  const phase = job.status === 'queued' ? 'queued' : lifecycle ? start ? 'starting' : 'restarting' : !restart
+  const phase = job.status === 'queued' ? 'queued' : waitingForRoom ? 'waitingForRoom' : stopping ? 'stopping' : lifecycle ? start ? 'starting' : 'restarting' : !restart
     ? downloading ? 'downloading' : detail.stage === 'mod.inspect' ? 'checking' : progress >= 65 ? 'applying' : 'checking'
     : worldProgress.total || detail.stage === 'world.restart' ? 'restarting'
       : terminal && downloading ? 'downloading'
@@ -109,7 +120,7 @@ export function taskProgress(job = {}) {
   const transfer = !terminal && phase === 'downloading' ? globalJobTransfer(job) : null
   const percent = transfer?.totalBytes > 0
     ? Math.min(100, Math.floor(transfer.currentBytes / transfer.totalBytes * 100)) : null
-  const stages = lifecycle ? [start ? 'starting' : 'restarting'] : restart ? ['checking', 'downloading', 'restarting'] : ['checking', 'downloading', 'applying']
+  const stages = stopping ? ['stopping'] : lifecycle ? [start ? 'starting' : 'restarting'] : restart ? ['checking', 'downloading', 'restarting'] : ['checking', 'downloading', 'applying']
   const totalItems = Math.max(0, Math.floor(Number(detail.totalItems) || 0))
   return {
     restart,
@@ -117,7 +128,7 @@ export function taskProgress(job = {}) {
     stages,
     item: { workshopId: String(detail.workshopId || ''), current: Math.min(totalItems, Math.max(0, Math.floor(Number(detail.currentItem) || 0))), total: totalItems },
     phase,
-    status: failed || (terminal && worldProgress.failed) ? 'failed' : canceled ? 'canceled' : terminal ? worldProgress.pending ? 'unconfirmed' : 'succeeded' : phase,
+    status: failed || (terminal && worldProgress.failed) ? 'failed' : canceled ? 'canceled' : terminal ? worldProgress.pending ? 'unconfirmed' : 'succeeded' : job.cancelRequested ? 'canceling' : phase,
     active: !terminal,
     transfer,
     percent: (lifecycle || phase === 'restarting') && worldProgress.total ? worldProgress.percent : terminal ? (job.status === 'succeeded' ? 100 : null) : percent,

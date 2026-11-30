@@ -51,11 +51,12 @@ const model = computed(() => waitingBackup.value || canceledUpdate.value
 const worlds = computed(() => worldRestartProgress(props.job))
 const worldPhase = computed(() => model.value.lifecycle || model.value.restart && model.value.phase === 'restarting')
 const warning = computed(() => globalJobWarning(props.job).message)
-const failure = computed(() => globalJobFailure(props.job, globalT).message)
+const failure = computed(() => globalJobFailure(props.job, globalT))
+const showFailureCause = computed(() => ['ROOM_BUSY', 'STEAMCMD_DOWNLOAD_TIMEOUT'].includes(failure.value.code))
 const progressLabel = computed(() => canceledUpdate.value ? globalT('gameReleases.options.canceled') : waitingBackup.value ? globalT('gameReleases.options.backupFailed') : props.release ? globalT(`gameReleases.stages.${gameReleaseStageKey(props.release.stage)}`) : props.job.kind === 'software.update' && model.value.active ? globalT(`softwareUpdate.phases.${props.job.softwarePhase || 'downloading'}`) : t(`taskProgress.${model.value.status}`))
 const succeeded = computed(() => model.value.status === 'succeeded' && !warning.value)
 const tone = computed(() => model.value.status === 'failed' ? 'destructive'
-  : warning.value || ['waiting', 'unconfirmed'].includes(model.value.status) ? 'warning'
+  : warning.value || ['waiting', 'waitingForRoom', 'unconfirmed'].includes(model.value.status) ? 'warning'
     : model.value.status === 'succeeded' ? 'success'
       : model.value.status === 'canceled' ? 'outline' : 'info')
 const elapsed = computed(() => {
@@ -63,7 +64,7 @@ const elapsed = computed(() => {
   const minutes = Math.floor(seconds / 60)
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`
 })
-const detail = computed(() => model.value.status === 'failed' ? failure.value : warning.value || props.job.message)
+const detail = computed(() => model.value.status === 'failed' ? failure.value.message : warning.value || props.job.message)
 const groups = computed(() => modDownloadGroups(props.job, props.modMetadata))
 const downloads = computed(() => modDownloadSummary(props.job, groups.value))
 const completedLabel = computed(() => t('taskProgress.completedCount', { completed: downloads.value.counts.succeeded, total: downloads.value.total }))
@@ -238,10 +239,11 @@ watch(() => props.job.id, () => { showDownloads.value = false })
           :aria-label="t('taskProgress.progressLabel')"
           class="h-1.5"
         />
+        <p v-if="(model.active && model.phase === 'waitingForRoom') || (model.status === 'failed' && showFailureCause)" class="task-progress-message" role="status">{{ detail }}</p>
         <div class="task-progress-caption">
           <span v-if="!connected && model.active" role="status">{{ t('taskProgress.reconnecting') }}</span>
           <span v-else-if="transfer && !groups.length" class="tabular-nums">{{ transfer }}</span>
-          <span v-else-if="model.active && !worldPhase && !release">{{ t(job.kind === 'software.update' ? 'taskProgress.softwareHint' : job.kind.startsWith('game.release') ? 'taskProgress.gameHint' : 'taskProgress.applyHint') }}</span>
+          <span v-else-if="model.active && !worldPhase && !release && model.phase === 'downloading'">{{ t(job.kind === 'software.update' ? 'taskProgress.softwareHint' : model.restart ? 'taskProgress.downloadDone' : 'taskProgress.applyHint') }}</span>
         </div>
       </div>
 
@@ -254,7 +256,7 @@ watch(() => props.job.id, () => { showDownloads.value = false })
               {{ t(`taskProgress.${stage}`) }}
             </li>
           </ol>
-          <p v-if="detail" class="task-progress-detail-text">{{ detail }}</p>
+          <p v-if="detail && model.phase !== 'waitingForRoom' && !(model.status === 'failed' && showFailureCause)" class="task-progress-detail-text">{{ detail }}</p>
           <p v-if="!model.lifecycle && !downloads.recorded && !model.active" class="task-progress-task-id">{{ t('taskProgress.oldTask') }}</p>
           <p v-for="group in groups" :key="group.id" class="task-progress-task-id">{{ group.name }} · Workshop {{ group.id }}<template v-for="item in group.downloads" :key="item.key"><br />{{ item.targetId }}/{{ item.installationId }}<template v-if="item.message"> · {{ item.message }}</template></template></p>
           <p class="task-progress-task-id">{{ t('taskProgress.taskId') }} · {{ job.id }}</p>
@@ -264,7 +266,9 @@ watch(() => props.job.id, () => { showDownloads.value = false })
       <CardFooter class="shrink-0 justify-between gap-2">
         <span class="task-progress-elapsed">{{ t(model.active ? 'taskProgress.elapsed' : 'taskProgress.duration', { time: elapsed }) }}</span>
         <div class="flex items-center gap-1">
-          <Button v-if="cancelable" variant="outline" size="sm" :disabled="canceling" @click="$emit('cancel')">{{ globalT(canceling ? 'softwareUpdate.cancelingDownload' : 'softwareUpdate.cancelDownload') }}</Button>
+          <Button v-if="cancelable || canceling" variant="outline" size="sm" :disabled="canceling" @click="$emit('cancel')">
+            {{ job.kind === 'software.update' ? globalT(canceling ? 'softwareUpdate.cancelingDownload' : 'softwareUpdate.cancelDownload') : t(canceling ? 'taskProgress.canceling' : 'taskProgress.cancelTask') }}
+          </Button>
           <Button v-if="otherCount" variant="ghost" size="sm" @click="$emit('tasks')">{{ t('taskProgress.more', { count: otherCount }) }}</Button>
           <CollapsibleTrigger as-child>
             <Button variant="ghost" size="sm">

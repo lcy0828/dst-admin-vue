@@ -1,6 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { jobElapsedSeconds, modDownloadGroups, modDownloadIssue, modDownloadSummary, taskProgress, readableTaskText, retainCompletedProgressJob, worldRestartProgress, isTaskProgressJob } from '../src/lib/taskProgress.mjs'
+import { canCancelProgressJob, jobElapsedSeconds, modDownloadGroups, modDownloadIssue, modDownloadSummary, taskProgress, readableTaskText, retainCompletedProgressJob, worldRestartProgress, isTaskProgressJob } from '../src/lib/taskProgress.mjs'
+
+test('stop jobs show room contention and only allow cancellation before execution', () => {
+  const job = { kind: 'room.stop', status: 'running', progressDetail: { stage: 'room.waiting' } }
+  assert.ok(isTaskProgressJob(job))
+  assert.equal(taskProgress(job).status, 'waitingForRoom')
+  assert.equal(taskProgress(job).restart, false)
+  assert.ok(canCancelProgressJob(job))
+  const executing = { ...job, progressDetail: { stage: 'room.executing' } }
+  assert.equal(taskProgress(executing).status, 'stopping')
+  assert.equal(canCancelProgressJob(executing), false)
+  const canceling = { ...job, cancelRequested: true }
+  assert.equal(taskProgress(canceling).status, 'canceling')
+  assert.equal(canCancelProgressJob(canceling), false)
+  assert.equal(taskProgress({ ...canceling, status: 'canceled' }).status, 'canceled')
+})
+
+test('automatic workshop check appears in the dock and permits cancellation during download', () => {
+  const job = { kind: 'mod.update.check', status: 'running', progress: 12, progressDetail: { stage: 'mod.cache' } }
+  assert.ok(isTaskProgressJob(job))
+  assert.equal(taskProgress(job).status, 'downloading')
+  assert.ok(canCancelProgressJob(job))
+  assert.equal(canCancelProgressJob({ ...job, progressDetail: { stage: 'world.restart' } }), false)
+})
 
 test('batch completion counts fully downloaded Mods, not machines or the current download percentage', () => {
   const job = { status: 'running', progressDetail: { items: [
@@ -175,7 +198,6 @@ test('ordinary single-world, room and batch starts share progress without Mod wo
     assert.equal(taskProgress({ ...job, progressDetail: null, progress: 5 }).percent, null)
   }
   assert.equal(isTaskProgressJob({ kind: 'room.save' }), false)
-  assert.equal(isTaskProgressJob({ kind: 'room.stop' }), false)
 })
 
 test('recent update results survive removal from active jobs without retaining routine background tasks', () => {

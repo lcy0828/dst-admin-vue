@@ -39,7 +39,7 @@ export function globalJobFailure(job, t) {
       failure.message = `${failure.message} ${t('distributed.backups.releaseStates.unconfirmed')}`
     }
   }
-  else if (typeof t === 'function') failure.message = requestErrorMessage({ code: failure.code })
+  else if (typeof t === 'function' && !['ROOM_BUSY', 'STEAMCMD_DOWNLOAD_TIMEOUT'].includes(failure.code)) failure.message = requestErrorMessage({ code: failure.code })
   return failure
 }
 
