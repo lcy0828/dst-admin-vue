@@ -180,14 +180,14 @@ test('duration stops at completion and rejects invalid or future timestamps', ()
 })
 
 test('ordinary single-world, room and batch starts share progress without Mod workflow phases', () => {
-  for (const kind of ['room.start', 'rooms.start', 'room.restart', 'rooms.restart']) {
+  for (const kind of ['room.start', 'rooms.start', 'room.restart', 'rooms.restart', 'room.recover']) {
     const job = { id: kind, kind, status: 'running', progress: 85, progressDetail: { worlds: [
       { worldId: 'room-a:master', name: '房间 A / Master', isMaster: true, stage: 'ready', percent: 100 },
       { worldId: 'room-b:master', name: '房间 B / Master', isMaster: true, stage: 'loading_mods', percent: 55 }
     ] } }
     assert.equal(isTaskProgressJob(job), true)
     const model = taskProgress(job)
-    assert.equal(model.phase, kind.endsWith('.start') ? 'starting' : 'restarting')
+    assert.equal(model.phase, kind.endsWith('.restart') ? 'restarting' : 'starting')
     assert.equal(model.percent, 77)
     assert.equal(model.lifecycle, true)
     assert.equal(model.stages.length, 1)

@@ -423,6 +423,7 @@
           </CardAction>
         </CardHeader>
         <CardContent class="world-card-content">
+        <RoomRuntimeProtection ref="roomRuntimeProtection" compact :room-id="selectedRoomId" :worlds="worlds" />
         <Alert v-if="unresponsiveWorlds.length" variant="destructive" class="mb-3">
           <CircleAlert />
           <AlertTitle>{{ $t('servers.workspace.worlds.unresponsiveAlertTitle') }}</AlertTitle>
@@ -1111,6 +1112,7 @@ import PlayerNetworkIndicator from '@/components/players/PlayerNetworkIndicator.
 import PlayerVitalQuickControl from '@/components/players/PlayerVitalQuickControl.vue'
 import CommandRunResult from '@/components/game-tools/CommandRunResult.vue'
 import RoomTopologyDialog from '@/components/rooms/RoomTopologyDialog.vue'
+import RoomRuntimeProtection from '@/components/rooms/RoomRuntimeProtection.vue'
 import RoomModOverview from '@/components/mods/RoomModOverview.vue'
 import { commandApi, playerApi, roomApi } from '@/api'
 import { automationV2API, backupSetsV2API, configurationV2API, consoleV2API, playersV2API, topologyV2API, worldStatesV2API } from '@/api/v2'
@@ -1281,6 +1283,7 @@ export default {
     PlayerActionMenu,
     PlayerVitalQuickControl,
     RoomTopologyDialog,
+    RoomRuntimeProtection,
     RoomModOverview,
     Play,
     Popover,
@@ -1682,6 +1685,7 @@ export default {
       if (this.loading || this.workspaceDisposed) return
       await Promise.all([
         this.$refs.roomModOverview?.refresh({ silent: true }),
+        this.$refs.roomRuntimeProtection?.refresh(),
         this.$refs.roomChatPanel?.loadChatLogs({ silent: true }),
         this.refreshWorkspace()
       ])

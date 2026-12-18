@@ -9,13 +9,11 @@ const props = defineProps({
   event: { type: Object, default: null }
 })
 
-const { locale, t } = useI18n()
+const { locale, t, te } = useI18n()
 const visible = computed(() => props.event?.type === 'unexpected_exit')
 const sourceKey = computed(() => {
   const source = props.event?.source || 'external'
-  return ['api', 'automation', 'game_update', 'system_monitor', 'external'].includes(source)
-    ? source
-    : 'external'
+  return te(`runtimeAudit.sources.${source}`) ? source : 'external'
 })
 const occurredAt = computed(() => {
   return formatSystemDateTime(props.event?.occurredAt, {

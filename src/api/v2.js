@@ -109,7 +109,7 @@ client.interceptors.response.use(response => {
   }
   return envelope.data
 }, error => {
-  if (error instanceof APIError) return Promise.reject(error)
+  if (error instanceof APIError || axios.isCancel(error)) return Promise.reject(error)
   const response = error.response
   if (!response) {
     const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' || /timeout/i.test(error.message || '')
@@ -337,6 +337,12 @@ export const roomsV2API = {
   }),
   get: roomId => client.get(`/rooms/${encode(roomId)}`, { headers: { 'Cache-Control': 'no-store' } }),
   worlds: roomId => client.get(`/rooms/${encode(roomId)}/worlds`, { headers: { 'Cache-Control': 'no-store' } }),
+  runtimeProtection: (roomId, { signal } = {}) => client.get(
+    `/rooms/${encode(roomId)}/runtime-protection`, { runtimeTarget: false, signal }
+  ),
+  updateRuntimeProtection: (roomId, settings) => client.put(
+    `/rooms/${encode(roomId)}/runtime-protection`, settings, { runtimeTarget: false }
+  ),
   runtimeModes: (roomId, worldIds = []) => client.get(`/rooms/${encode(roomId)}/runtime-modes`, {
     params: worldIds.length ? { worldIds: worldIds.join(',') } : {},
     runtimeTarget: false,

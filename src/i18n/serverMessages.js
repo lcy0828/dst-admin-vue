@@ -15,7 +15,7 @@ export const serverMessages = {
       unexpectedExit: '上次异常退出',
       defaultMessage: '未发现对应的停止、重启或清理请求，分片会话已消失。',
       source: '来源：{source}',
-      sources: { ai: 'AI 操作', api: 'Web 操作', automation: '自动化', game_update: '游戏更新', system_monitor: '系统监测', external: '外部或未知' },
+      sources: { ai: 'AI 操作', api: 'Web 操作', automation: '自动化', game_update: '游戏更新', runtime_protection: '运行保护', system_monitor: '系统监测', external: '外部或未知' },
       history: {
         title: '运行事件',
         description: '记录启动、停止、清理和进程退出的来源，便于追查异常退出。',
@@ -174,7 +174,7 @@ export const serverMessages = {
           autoUpdate: {
             modLabel: '模组自动更新',
             gameLabel: '游戏自动更新',
-            configureHint: '点击前往“房间设置 → 自动更新”',
+            configureHint: '点击前往“房间设置 → 自动维护”',
             modStates: {
               auto: '已开启',
               pendingEmpty: '待无人更新',
@@ -751,7 +751,7 @@ export const serverMessages = {
       unexpectedExit: 'Last exit unexpected',
       defaultMessage: 'The shard session disappeared without a matching stop, restart, or cleanup request.',
       source: 'Source: {source}',
-      sources: { ai: 'AI action', api: 'Web action', automation: 'Automation', game_update: 'Game update', system_monitor: 'System monitor', external: 'External or unknown' },
+      sources: { ai: 'AI action', api: 'Web action', automation: 'Automation', game_update: 'Game update', runtime_protection: 'Room protection', system_monitor: 'System monitor', external: 'External or unknown' },
       history: {
         title: 'Runtime events',
         description: 'Audit the source of start, stop, cleanup, and process-exit events.',
@@ -910,7 +910,7 @@ export const serverMessages = {
           autoUpdate: {
             modLabel: 'Mod auto-update',
             gameLabel: 'Game auto-update',
-            configureHint: 'Open Room Settings → Automatic updates',
+            configureHint: 'Open Room Settings → Automatic maintenance',
             modStates: {
               auto: 'On',
               pendingEmpty: 'Pending empty',

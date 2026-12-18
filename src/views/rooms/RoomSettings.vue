@@ -709,7 +709,10 @@ export default {
     },
     async switchRoom(roomId) {
       if (!roomId || roomId === this.roomId || this.saving) return;
-      await this.$router.replace({ path: this.$route.path, query: { ...this.$route.query, id: roomId } });
+      const query = { ...this.$route.query, id: roomId };
+      if (this.activeTab === 'maintenance') query.tab = 'maintenance';
+      else if (query.tab === 'maintenance' || query.tab === 'auto-update') delete query.tab;
+      await this.$router.replace({ path: this.$route.path, query });
     },
     async fetchSettingsCopyRooms() {
       try {

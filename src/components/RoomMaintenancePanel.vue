@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner'
 import { automationV2API, modUpdatesV2API } from '@/api/v2'
 import { cronTaskApi } from '@/api/index'
 import { roomMaintenanceMessages } from '@/i18n/roomMaintenanceMessages'
+import RoomRuntimeProtection from '@/components/rooms/RoomRuntimeProtection.vue'
 import { systemTimeZone } from '@/lib/dateTime.mjs'
 import {
   GAME_AUTO_UPDATE_SCHEDULES,
@@ -106,6 +107,7 @@ onMounted(load)
 
 <template>
   <section class="flex min-w-0 flex-col gap-4">
+    <RoomRuntimeProtection :room-id="roomId" />
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="flex min-w-0 flex-col gap-1"><h2 class="text-lg font-semibold">{{ t('title') }}</h2><p class="text-sm text-muted-foreground">{{ t('description') }}</p></div>
       <Button size="sm" variant="outline" :disabled="loading || Boolean(saving)" @click="load"><RefreshCw data-icon="inline-start" />{{ t('refresh') }}</Button>

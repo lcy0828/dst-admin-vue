@@ -130,6 +130,8 @@ test('job transfer snapshots format speed and byte totals without fake zero rate
 test('invalid SSE data is ignored and known job kinds are localized', () => {
   assert.equal(parseGlobalJobEvent('{broken'), null)
   assert.equal(globalJobKindLabel('backup.create', translator('zh-CN')), '创建存档备份')
+  assert.equal(globalJobKindLabel('room.recover', translator('zh-CN')), '自动恢复世界')
+  assert.equal(globalJobKindLabel('room.recover', translator('en-US')), 'Automatic world recovery')
   assert.equal(globalJobKindLabel('player.resurrect', translator('zh-CN')), '复活玩家')
   assert.equal(globalJobKindLabel('configuration.room.apply', translator('zh-CN')), '保存房间设置')
   assert.equal(globalJobKindLabel('mod.installation.update', translator('zh-CN')), '更新机器模组')

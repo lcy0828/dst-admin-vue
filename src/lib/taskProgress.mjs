@@ -4,7 +4,7 @@ export const isRoomModUpdate = job => job?.kind === 'mod.update.activate'
 const modProgressKinds = new Set(['mod.update.check', 'mod.update.activate', 'mod.installation.download', 'mod.installation.update', 'mod.installation.update-all', 'mod.room.add', 'mod.install', 'mod.download', 'mod.update'])
 const cancellableModJobs = new Set(['mod.update.check', 'mod.update.activate', 'mod.installation.download', 'mod.installation.update', 'mod.installation.update-all', 'mod.download'])
 export const isModProgressJob = job => modProgressKinds.has(job?.kind)
-const worldProgressKinds = new Set(['room.start', 'room.restart', 'rooms.start', 'rooms.restart'])
+const worldProgressKinds = new Set(['room.start', 'room.restart', 'rooms.start', 'rooms.restart', 'room.recover'])
 export const isWorldProgressJob = job => worldProgressKinds.has(job?.kind)
 const isStopJob = job => ['room.stop', 'rooms.stop'].includes(job?.kind)
 export const isGameProgressJob = job => ['game.release', 'game.release.retry'].includes(job?.kind)
@@ -103,7 +103,7 @@ export function taskProgress(job = {}) {
   const failed = job.status === 'failed'
   const canceled = job.status === 'canceled'
   const lifecycle = isWorldProgressJob(job)
-  const start = lifecycle && job.kind.endsWith('.start')
+  const start = lifecycle && !job.kind.endsWith('.restart')
   const restart = !job.kind || isRoomModUpdate(job) || lifecycle && !start
   const detail = job.progressDetail || {}
   const waitingForRoom = detail.stage === 'room.waiting'
