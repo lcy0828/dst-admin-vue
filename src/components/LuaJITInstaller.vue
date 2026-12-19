@@ -8,14 +8,15 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Spinner } from '@/components/ui/spinner'
 import { getManagementScope, managementScopeTargetId, MANAGEMENT_SCOPE_CHANGED_EVENT } from '@/lib/managementScope.mjs'
-import { luaJITInstallationKey, luaJITJobTerminal, luaJITJobError } from '@/lib/luajitInstaller.mjs'
+import { luaJITCanPreselect, luaJITDefaultRelease, luaJITInstallationKey, luaJITJobTerminal, luaJITJobError, luaJITReleaseChannel } from '@/lib/luajitInstaller.mjs'
+import { compareVersions } from '@/lib/softwareUpdate.mjs'
 
 const { t } = useI18n()
 const installations = ref([])
@@ -23,7 +24,7 @@ const transfers = ref([])
 const packageSource = ref('runtime')
 const inspecting = ref(false)
 const installationKey = ref('')
-const releaseID = ref('')
+const manualReleaseID = ref(null)
 const sourceURL = ref('')
 const sourceSHA = ref('')
 const packageFile = ref(null)
@@ -39,15 +40,43 @@ let inspection = 0
 let pendingReleaseID = ''
 let alive = true
 const target = computed(() => installations.value.find(item => luaJITInstallationKey(item) === installationKey.value))
-const releases = computed(() => packageSource.value === 'controller' ? transfers.value : (target.value?.releases || []))
-const defaultReleaseID = computed(() => releases.value.find(item => item.channel === 'compatibility')?.id || releases.value[0]?.id || '')
-watch(releases, values => {
-  if (!values.some(item => item.id === releaseID.value)) releaseID.value = defaultReleaseID.value
-}, { flush: 'sync' })
+// A remote catalog row is only a summary. Keep the last successful inspection
+// for this installation while the controls are busy refreshing the same node.
+const inspectedTarget = ref(null)
+const runtimeStatus = computed(() => target.value?.targetId === 'local' ? target.value : inspectedTarget.value)
+const performance = computed(() => runtimeStatus.value?.performance)
+const legacyAgent = computed(() => target.value && target.value.targetId !== 'local' && target.value.supportsPluginManifests !== true)
+const releases = computed(() => {
+  const available = packageSource.value === 'controller' ? transfers.value : (runtimeStatus.value?.releases || [])
+  // The controller's transfer list is shared by all installations. Filter it
+  // again when the selected Agent changes, including pre-capability responses.
+  if (legacyAgent.value) return available.filter(item => compareVersions(item.version, '3.6.0') === -1)
+  return available
+})
 const running = computed(() => Boolean(activeJob.value && !luaJITJobTerminal(activeJob.value)))
 const busy = computed(() => submitting.value || loading.value || inspecting.value || running.value)
-const installedVersion = computed(() => target.value?.performance?.packageVersion || '')
-const ready = computed(() => target.value?.performance?.canEnable === true)
+const installedVersion = computed(() => performance.value?.packageVersion || '')
+const selectedRelease = computed(() => manualReleaseID.value === null
+  ? luaJITDefaultRelease(releases.value, performance.value)
+  : releases.value.find(item => item.id === manualReleaseID.value))
+const releaseID = computed({
+  get: () => selectedRelease.value?.id || '',
+  set: value => { manualReleaseID.value = releases.value.some(item => item.id === value) ? value : '' }
+})
+const downgrade = computed(() => compareVersions(selectedRelease.value?.version, installedVersion.value) === -1)
+const actionLabel = computed(() => {
+  const release = selectedRelease.value
+  if (release?.channel === 'preview') return t('luajitInstaller.installPreview', { version: release.version })
+  if (release?.channel === 'compatibility' && downgrade.value) return t('luajitInstaller.switchStable', { version: release.version })
+  if (packageSource.value === 'controller') return t('luajitInstaller.transferInstall')
+  return t(installedVersion.value ? 'luajitInstaller.reinstall' : 'luajitInstaller.install')
+})
+watch(installationKey, () => { inspectedTarget.value = null }, { flush: 'sync' })
+watch([installationKey, packageSource, installedVersion], () => { manualReleaseID.value = null }, { flush: 'sync' })
+watch(releases, values => {
+  if (manualReleaseID.value && !values.some(item => item.id === manualReleaseID.value)) manualReleaseID.value = ''
+}, { flush: 'sync' })
+const ready = computed(() => performance.value?.canEnable === true)
 watch([installationKey, ready], () => { installOptionsOpen.value = Boolean(target.value && !ready.value) })
 const storageKey = () => `dstLuaJITJob:${managementScopeTargetId(scope.value) || 'all'}`
 
@@ -66,27 +95,45 @@ async function load() {
     if (!transfers.value.length) packageSource.value = 'runtime'
     if (!target.value) installationKey.value = installations.value.length ? luaJITInstallationKey(installations.value[0]) : ''
     if (target.value?.targetId !== 'local') await inspectSelected(current)
-  } catch (e) { if (alive && current === generation) error.value = e.message }
-  finally { if (alive && current === generation) loading.value = false }
+  } catch (e) {
+    if (alive && current === generation) {
+      inspectedTarget.value = null
+      manualReleaseID.value = ''
+      error.value = e.message
+    }
+  } finally { if (alive && current === generation) loading.value = false }
 }
 async function inspectSelected(current = generation, refreshUpstream = false) {
   const selected = target.value
-  if (!selected?.online) return
+  if (!selected?.online) {
+    inspectedTarget.value = null
+    return
+  }
   const selectedKey = luaJITInstallationKey(selected)
   const check = ++inspection
   inspecting.value = true
   try {
     const value = await luaJITV2API.status(selected.targetId, selected.installationId, refreshUpstream)
     if (!alive || current !== generation || selectedKey !== installationKey.value || check !== inspection) return
-    installations.value = installations.value.map(item => luaJITInstallationKey(item) === luaJITInstallationKey(value) ? value : item)
-  } catch (e) { if (alive && current === generation && selectedKey === installationKey.value) error.value = e.message }
-  finally { if (alive && current === generation && check === inspection) inspecting.value = false }
+    if (luaJITInstallationKey(value) !== selectedKey) throw new Error(t('luajitInstaller.unknown'))
+    installations.value = installations.value.map(item => luaJITInstallationKey(item) === selectedKey ? value : item)
+    inspectedTarget.value = value
+  } catch (e) {
+    if (alive && current === generation && selectedKey === installationKey.value && check === inspection) {
+      inspectedTarget.value = null
+      manualReleaseID.value = ''
+      error.value = e.message
+    }
+  } finally { if (alive && current === generation && check === inspection) inspecting.value = false }
 }
 function selectInstallation() {
   packageSource.value = 'runtime'
-  releaseID.value = defaultReleaseID.value
   error.value = ''
   inspectSelected()
+}
+function chooseImportedPackage(id) {
+  const release = releases.value.find(item => item.id === id)
+  releaseID.value = luaJITCanPreselect(release, performance.value) ? id : ''
 }
 async function poll(id, current = generation) {
   clearTimeout(timer)
@@ -97,9 +144,10 @@ async function poll(id, current = generation) {
     if (luaJITJobTerminal(job)) {
       persistJob()
       await load()
-      if (alive && current === generation && pendingReleaseID && releases.value.some(item => item.id === pendingReleaseID)) releaseID.value = pendingReleaseID
+      if (!alive || current !== generation) return
+      if (pendingReleaseID && job.status === 'succeeded') chooseImportedPackage(pendingReleaseID)
       pendingReleaseID = ''
-      if (alive && current === generation) error.value = luaJITJobError(job) || error.value
+      error.value = luaJITJobError(job) || error.value
       return
     }
     timer = window.setTimeout(() => poll(id, current), 1500)
@@ -118,11 +166,15 @@ async function submit(action) {
     activeJob.value = job
     persistJob(job.id)
     poll(job.id, current)
-  } catch (e) { if (alive && current === generation) error.value = e.message }
-  finally { if (alive && current === generation) submitting.value = false }
+  } catch (e) {
+    if (alive && current === generation) {
+      pendingReleaseID = ''
+      error.value = e.message
+    }
+  } finally { if (alive && current === generation) submitting.value = false }
 }
 function install() {
-  if (!target.value?.canInstall || !releaseID.value) return
+  if (!target.value?.canInstall || !releaseID.value || busy.value) return
   const { targetId, installationId } = target.value
   submit(() => luaJITV2API.install({ targetId, installationId, releaseId: releaseID.value, source: packageSource.value }))
 }
@@ -144,7 +196,7 @@ async function upload() {
     await load()
     if (!alive || current !== generation) return
     packageSource.value = 'controller'
-    releaseID.value = release.id
+    chooseImportedPackage(release.id)
   } catch (e) { if (alive && current === generation) error.value = e.message }
   finally { if (alive && current === generation) submitting.value = false }
 }
@@ -157,6 +209,8 @@ async function resetScope() {
   clearTimeout(timer)
   scope.value = getManagementScope()
   installations.value = []
+  transfers.value = []
+  installationKey.value = ''
   activeJob.value = null
   submitting.value = false
   inspecting.value = false
@@ -194,7 +248,7 @@ onBeforeUnmount(() => { alive = false; generation += 1; clearTimeout(timer); win
           <span class="text-xs text-muted-foreground">{{ t('luajitInstaller.currentVersion') }}</span>
           <strong class="text-2xl font-semibold tabular-nums">{{ installedVersion || '—' }}</strong>
         </div>
-        <Badge :variant="!target.online ? 'outline' : ready ? 'success' : installedVersion ? 'destructive' : 'secondary'">{{ !target.online ? t('gameInstallation.offline') : t(ready ? 'luajitInstaller.ready' : installedVersion ? 'luajitInstaller.needsRepair' : 'luajitInstaller.notInstalled') }}</Badge>
+        <Badge :variant="!target.online ? 'outline' : ready ? 'success' : installedVersion ? 'destructive' : 'secondary'">{{ !target.online ? t('gameInstallation.offline') : t(ready ? 'luajitInstaller.ready' : installedVersion ? 'luajitInstaller.needsRepair' : performance?.status === 'not_installed' ? 'luajitInstaller.notInstalled' : 'luajitInstaller.unknown') }}</Badge>
       </div>
       <p v-else-if="!loading" class="text-sm text-muted-foreground">{{ t('luajitInstaller.noInstallation') }}</p>
       <div class="flex flex-col gap-1 text-sm text-muted-foreground">
@@ -219,13 +273,17 @@ onBeforeUnmount(() => { alive = false; generation += 1; clearTimeout(timer); win
             <Field v-if="releases.length">
               <FieldLabel for="luajit-release">{{ t('luajitInstaller.version') }}</FieldLabel>
               <Select v-model="releaseID" :disabled="busy">
-                <SelectTrigger id="luajit-release" class="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectGroup><SelectItem v-for="item in releases" :key="item.id" :value="item.id">{{ t('luajitInstaller.releaseLabel', { version: item.version }) }} · {{ t(`luajitInstaller.${['upstream', 'compatibility'].includes(item.channel) ? item.channel : 'imported'}`) }}</SelectItem></SelectGroup></SelectContent>
+                <SelectTrigger id="luajit-release" class="w-full"><SelectValue :placeholder="t('luajitInstaller.chooseVersion')" /></SelectTrigger>
+                <SelectContent><SelectGroup><SelectItem v-for="item in releases" :key="item.id" :value="item.id">{{ t('luajitInstaller.releaseLabel', { version: item.version }) }} · {{ t(`luajitInstaller.${luaJITReleaseChannel(item)}`) }}</SelectItem></SelectGroup></SelectContent>
               </Select>
+              <FieldDescription v-if="installedVersion && !selectedRelease">{{ t('luajitInstaller.keepCurrent') }}</FieldDescription>
+              <FieldDescription v-if="selectedRelease?.channel === 'preview'">{{ t('luajitInstaller.previewHint') }}</FieldDescription>
+              <FieldDescription v-if="downgrade">{{ t('luajitInstaller.downgrade', { current: installedVersion, selected: selectedRelease.version }) }}</FieldDescription>
             </Field>
-            <p v-else-if="!loading" class="text-sm text-muted-foreground">{{ t('luajitInstaller.noPackage') }}</p>
+            <p v-else-if="!loading && !legacyAgent" class="text-sm text-muted-foreground">{{ t('luajitInstaller.noPackage') }}</p>
+            <p v-if="legacyAgent && target?.canInstall" class="text-sm text-muted-foreground">{{ t('luajitInstaller.updateAgent') }}</p>
           </FieldGroup>
-          <Button size="sm" class="self-start" :disabled="busy || !target?.canInstall || !releaseID" @click="install"><Spinner v-if="submitting || running" data-icon="inline-start" /><Download v-else data-icon="inline-start" />{{ packageSource === 'controller' ? t('luajitInstaller.transferInstall') : (installedVersion ? t('luajitInstaller.reinstall') : t('luajitInstaller.install')) }}</Button>
+          <Button size="sm" class="self-start" :disabled="busy || !target?.canInstall || !releaseID" @click="install"><Spinner v-if="submitting || running" data-icon="inline-start" /><Download v-else data-icon="inline-start" />{{ actionLabel }}</Button>
           <p v-if="target?.canInstall" class="text-xs text-muted-foreground">{{ t('luajitInstaller.stopFirst') }}</p>
           <Collapsible>
             <CollapsibleTrigger as-child><Button variant="ghost" size="sm" class="group w-full justify-between">{{ t('luajitInstaller.importTitle') }}<ChevronDown data-icon="inline-end" class="transition-transform group-data-[state=open]:rotate-180" /></Button></CollapsibleTrigger>

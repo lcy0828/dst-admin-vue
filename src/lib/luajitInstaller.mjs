@@ -1,5 +1,23 @@
+import { compareVersions } from './softwareUpdate.mjs'
+
 export function luaJITInstallationKey(item) {
   return JSON.stringify([item?.targetId || '', item?.installationId || ''])
+}
+
+export function luaJITReleaseChannel(release) {
+  return ['compatibility', 'preview', 'upstream'].includes(release?.channel) ? release.channel : 'imported'
+}
+
+export function luaJITCanPreselect(release, performance) {
+  if (!release?.id || !release.version || release.channel === 'preview') return false
+  // The runtime reports only the installed version. Never infer the installed
+  // channel when upstream and preview builds share a version number.
+  if (performance?.packageVersion) return [0, 1].includes(compareVersions(release.version, performance.packageVersion))
+  return performance?.status === 'not_installed' && !performance.canEnable
+}
+
+export function luaJITDefaultRelease(releases, performance) {
+  return releases.find(item => item.channel === 'compatibility' && luaJITCanPreselect(item, performance)) || null
 }
 
 export function luaJITJobTerminal(job) {

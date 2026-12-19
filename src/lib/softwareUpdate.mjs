@@ -2,7 +2,7 @@ const activePhases = new Set(['downloading', 'verifying', 'restarting'])
 export const softwareUpdateActive = operation => activePhases.has(operation?.phase)
 export const softwareUpdateRetryable = error => !error?.status || error.status === 408 || error.status === 429 || error.status >= 500
 
-function compareVersions(left, right) {
+export function compareVersions(left, right) {
   const parse = value => typeof value === 'string' && /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value) ? value.replace(/^v/, '').split('.').map(Number) : null
   const a = parse(left), b = parse(right)
   if (!a || !b || [...a, ...b].some(n => n > 4294967295)) return null
