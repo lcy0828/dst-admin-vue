@@ -24,7 +24,13 @@ const headerTarget = inject('room-scope-target', null)
 const target = computed(() => headerTarget?.value)
 const open = ref(false)
 const search = ref('')
-const selected = computed(() => props.rooms.find(room => [room[props.valueKey], room.id, room.name].some(value => String(value) === String(props.modelValue))))
+const selected = computed(() => {
+  for (const key of new Set([props.valueKey, 'id', 'name'])) {
+    const room = props.rooms.find(item => item[key] != null && String(item[key]) === String(props.modelValue))
+    if (room) return room
+  }
+  return null
+})
 const label = computed(() => selected.value?.name || t(props.loading ? 'roomScope.loading' : props.allowAll && !props.modelValue ? 'roomScope.all' : props.rooms.length ? 'roomScope.choose' : 'roomScope.empty'))
 const visibleRooms = computed(() => props.rooms.filter(room => String(room.name).toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())))
 

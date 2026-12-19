@@ -38,10 +38,13 @@
               <span class="status-value">{{ $t('servers.workspace.overview.attentionCount', { count: attentionWorldCount }) }}</span>
             </div>
             <Separator class="status-separator" orientation="vertical" />
-            <div class="status-metric" role="listitem">
-              <span class="status-label">{{ $t('servers.workspace.backups.latest') }}</span>
-              <span class="status-value">{{ latestBackup ? formatBackupTime(latestBackup.createdAt || latestBackup.create_time) : '--' }}</span>
-            </div>
+            <RoomBackupCoverage ref="backupCoverage" v-slot="{ show, label, attention, coverage, latestBackup }" :room-id="selectedRoomId" compact>
+              <button type="button" class="status-metric status-metric-action" :title="$t('backupVault.coverage.title')" @click="show">
+                <span class="status-label">{{ $t('servers.workspace.backups.latest') }}</span>
+                <span class="status-value">{{ coverage?.localVerifiedAt ? formatBackupTime(coverage.localVerifiedAt) : !coverage && latestBackup ? formatBackupTime(latestBackup.createdAt || latestBackup.create_time) : '--' }}</span>
+                <span class="text-xs" :class="attention ? 'text-warning-foreground' : 'text-muted-foreground'">{{ label }}</span>
+              </button>
+            </RoomBackupCoverage>
             <Separator class="status-separator" orientation="vertical" />
             <button
               type="button"
@@ -1113,6 +1116,7 @@ import PlayerVitalQuickControl from '@/components/players/PlayerVitalQuickContro
 import CommandRunResult from '@/components/game-tools/CommandRunResult.vue'
 import RoomTopologyDialog from '@/components/rooms/RoomTopologyDialog.vue'
 import RoomRuntimeProtection from '@/components/rooms/RoomRuntimeProtection.vue'
+import RoomBackupCoverage from '@/components/rooms/RoomBackupCoverage.vue'
 import RoomModOverview from '@/components/mods/RoomModOverview.vue'
 import { commandApi, playerApi, roomApi } from '@/api'
 import { automationV2API, backupSetsV2API, configurationV2API, consoleV2API, playersV2API, topologyV2API, worldStatesV2API } from '@/api/v2'
@@ -1284,6 +1288,7 @@ export default {
     PlayerVitalQuickControl,
     RoomTopologyDialog,
     RoomRuntimeProtection,
+    RoomBackupCoverage,
     RoomModOverview,
     Play,
     Popover,
@@ -1361,7 +1366,6 @@ export default {
       topologyDialogRequest: 0,
       legendDialogOpen: false,
       expandedWorldIds: [],
-      backups: [],
       consoleServers: [],
       contextErrors: {
         players: null,
@@ -1559,9 +1563,6 @@ export default {
         player,
         vitals: this.playerVitals(player)
       }))
-    },
-    latestBackup() {
-      return this.backups[0] || null
     },
     modAutoUpdateSummary() {
       return summarizeModAutoUpdate(this.modUpdateOverview)
@@ -1777,7 +1778,6 @@ export default {
       this.connectionProbeSequence += 1
       this.topologyDialogSequence += 1
       this.topologyDialogRefreshing = false
-      this.backups = []
       this.modUpdateOverview = null
       this.roomAutomationTasks = null
       this.roomAutomationGroups = null
@@ -1948,7 +1948,6 @@ export default {
       this.worldStateSnapshots = []
       this.roomTopology = null
       this.runtimeInfrastructure = null
-      this.backups = []
       this.modUpdateOverview = null
       this.roomAutomationTasks = null
       this.roomAutomationGroups = null
@@ -1971,27 +1970,18 @@ export default {
       this.detectedConnectionAddress = ''
       this.connectionProbeKey = ''
       this.connectionProbeSequence += 1
-      this.backups = []
       this.consoleServers = []
       this.consoleServer = ''
       this.contextErrors = { players: null, console: null, worldStates: null }
       void this.refreshRoomAutoUpdate?.()
       const worldStateRequestSequence = ++this.worldStateSequence
       const playersCompletion = this.reloadPlayerStats({ collectIfEmpty: true }).catch(() => {})
-      const [backupsResult, consoleResult, worldStatesResult] = await Promise.allSettled([
-        backupSetsV2API.list(roomId),
+      const [consoleResult, worldStatesResult] = await Promise.allSettled([
         Promise.resolve(this.consoleTargetsForSelectedRoom()),
         worldStatesV2API.list(roomId)
       ])
 
       if (requestSequence !== this.contextSequence || this.selectedRoomId !== roomId) return
-      this.backups = backupsResult.status === 'fulfilled'
-        ? [...(backupsResult.value?.items || [])].sort((left, right) => {
-          const leftTime = new Date(left.createdAt || left.create_time || 0).getTime()
-          const rightTime = new Date(right.createdAt || right.create_time || 0).getTime()
-          return rightTime - leftTime
-        })
-        : []
       this.consoleServers = consoleResult.status === 'fulfilled' ? consoleResult.value : []
       this.contextErrors.console = consoleResult.status === 'rejected'
         ? this.errorState('servers.workspace.feedback.consoleTargetsLoadFailed', consoleResult.reason)
@@ -2851,6 +2841,7 @@ export default {
           10 * 60 * 1000
         )
         toast.success(this.$t('servers.workspace.feedback.backupCreated'))
+        void this.$refs.backupCoverage?.refresh()
         await this.refreshRoomContext()
       } catch (error) {
         toast.error(this.$t('servers.workspace.feedback.backupCreateFailed', {

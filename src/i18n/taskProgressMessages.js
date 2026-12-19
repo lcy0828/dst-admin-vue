@@ -3,6 +3,7 @@ export const taskProgressMessages = {
     taskProgress: {
       gameHint: '读取真实更新阶段；版本校验和世界恢复完成后才算成功。', softwareHint: '下载字节为真实进度；校验、程序切换及健康检查分别确认。', title: '更新并重启', room: '房间 {name}',
       unconfirmed: '启动结果待确认',
+      encryptingSave: '正在加密存档', copyingBackup: '正在复制备份', checkingBackup: '正在重新读取并校验副本', machineBackup: '正在打包并加密整机备份', analyzingSave: '正在分析存档', importingSave: '正在导入存档',
       worlds: {
         title: '世界启动进度', master: '主分片', readyCount: '已就绪 {ready} / {total} 个世界',
         overall: '阶段进度 {value}%', estimate: '约 {value}%', progress: '{name} 启动进度',
@@ -27,7 +28,7 @@ export const taskProgressMessages = {
       stopping: '正在停止世界', waitingForRoom: '等待房间操作',
       elapsed: '已用时 {time}', duration: '耗时 {time}',
       details: '展开详情', collapse: '收起详情', minimize: '收起为悬浮进度圈', minimizeShort: '收起', restore: '点击展开任务详情',
-      bubble: { queued: '等待', starting: '启动', stopping: '停服', checking: '检查', downloading: '下载', applying: '应用', waiting: '等待', waitingForRoom: '等待', restarting: '重启', succeeded: '完成', failed: '失败', canceling: '取消中', canceled: '取消', reconnecting: '重连', warning: '注意', unconfirmed: '待确认' },
+      bubble: { encryptingSave: '加密', checkingBackup: '校验', copyingBackup: '复制', machineBackup: '备份', analyzingSave: '分析', importingSave: '导入', queued: '等待', starting: '启动', stopping: '停服', checking: '检查', downloading: '下载', applying: '应用', waiting: '等待', waitingForRoom: '等待', restarting: '重启', succeeded: '完成', failed: '失败', canceling: '取消中', canceled: '取消', reconnecting: '重连', warning: '注意', unconfirmed: '待确认' },
       more: '另有 {count} 个任务', tasks: '查看任务',
       downloadPercent: '当前下载 {value}%', downloadBytes: '已下载 {value}',
       reconnecting: '正在重新连接，进度恢复后会继续更新',
@@ -42,6 +43,7 @@ export const taskProgressMessages = {
     taskProgress: {
       gameHint: 'Read the actual release stage. Both installation validation and world restoration must complete.', softwareHint: 'Download bytes are measured. Verification, program replacement and health checks are confirmed separately.', title: 'Update and restart', room: 'Room {name}',
       unconfirmed: 'Startup unconfirmed',
+      encryptingSave: 'Encrypting save', copyingBackup: 'Copying backup', checkingBackup: 'Reading back and verifying the copy', machineBackup: 'Packaging and encrypting the machine backup', analyzingSave: 'Analyzing save', importingSave: 'Importing save',
       worlds: {
         title: 'World startup progress', master: 'Master shard', readyCount: '{ready} / {total} worlds ready',
         overall: 'Stage progress {value}%', estimate: '≈ {value}%', progress: 'Startup progress for {name}',
@@ -66,7 +68,7 @@ export const taskProgressMessages = {
       stopping: 'Stopping worlds', waitingForRoom: 'Waiting for room',
       elapsed: 'Elapsed {time}', duration: 'Took {time}',
       details: 'Show details', collapse: 'Hide details', minimize: 'Minimize to floating progress ring', minimizeShort: 'Minimize', restore: 'Open task details',
-      bubble: { queued: 'Queued', starting: 'Start', stopping: 'Stop', checking: 'Check', downloading: 'Load', applying: 'Apply', waiting: 'Wait', waitingForRoom: 'Wait', restarting: 'Restart', succeeded: 'Done', failed: 'Failed', canceling: 'Canceling', canceled: 'Canceled', reconnecting: 'Offline', warning: 'Notice', unconfirmed: 'Check' },
+      bubble: { encryptingSave: 'Encrypt', checkingBackup: 'Verify', copyingBackup: 'Copy', machineBackup: 'Backup', analyzingSave: 'Analyze', importingSave: 'Import', queued: 'Queued', starting: 'Start', stopping: 'Stop', checking: 'Check', downloading: 'Load', applying: 'Apply', waiting: 'Wait', waitingForRoom: 'Wait', restarting: 'Restart', succeeded: 'Done', failed: 'Failed', canceling: 'Canceling', canceled: 'Canceled', reconnecting: 'Offline', warning: 'Notice', unconfirmed: 'Check' },
       more: '{count} other tasks', tasks: 'View tasks',
       downloadPercent: 'Current download {value}%', downloadBytes: '{value} downloaded',
       reconnecting: 'Reconnecting. Progress will resume when the connection returns.',

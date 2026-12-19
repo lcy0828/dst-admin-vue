@@ -327,7 +327,8 @@ test('backup UI blocks configuration-only archives and exposes save evidence', a
     source('src/api/distributedManagement.d.ts')
   ])
 
-  assert.match(panel, /backupSet\.status !== 'verified' \|\| !backupSet\.restorable \|\| operationRunning/)
+  assert.match(panel, /!restorable\(backupSet\) \|\| operationRunning/)
+  assert.match(panel, /item\?\.status === 'verified' && item\.restorable === true && backupArtifactState\(item\) === 'available'/)
   assert.match(panel, /value\?\.contentKind === 'configuration-only'/)
   assert.match(panel, /part\.sessionId/)
   assert.match(panel, /part\.latestSnapshot/)

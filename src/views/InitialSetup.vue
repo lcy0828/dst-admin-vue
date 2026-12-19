@@ -271,6 +271,7 @@ onMounted(load)
             <CardFooter v-if="!roomMode" class="flex flex-wrap gap-2">
               <Button @click="roomMode = 'create'">{{ t('setup.createRoom') }}</Button>
               <Button v-if="!remote" variant="outline" @click="roomMode = 'import'">{{ t('setup.importRoom') }}</Button>
+              <Button v-if="!remote && !rooms.length" variant="outline" @click="router.push({ path: '/backups', query: { tab: 'vault' } })">{{ t('backupVault.findRoom') }}</Button>
               <Button variant="outline" :disabled="refreshing" @click="refresh"><RefreshCw data-icon="inline-start" />{{ t('setup.recheck') }}</Button>
             </CardFooter>
           </Card>

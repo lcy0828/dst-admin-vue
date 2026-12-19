@@ -13,7 +13,7 @@ import { globalJobKindLabel } from '@/i18n/globalJobMessages'
 import { taskProgressMessages } from '@/i18n/taskProgressMessages'
 import { formatJobBytes, formatJobRate, globalJobFailure, globalJobWarning } from '@/lib/globalJobs.mjs'
 import { gameReleaseDownloads, gameReleaseStageKey } from '@/lib/gameRelease.mjs'
-import { jobElapsedSeconds, modDownloadGroups, modDownloadSummary, taskProgress, readableTaskText, worldRestartProgress } from '@/lib/taskProgress.mjs'
+import { isModProgressJob, jobElapsedSeconds, modDownloadGroups, modDownloadSummary, taskProgress, readableTaskText, worldRestartProgress } from '@/lib/taskProgress.mjs'
 import ModDownloadProgressList from './ModDownloadProgressList.vue'
 import WorldRestartProgressList from './WorldRestartProgressList.vue'
 import GameReleaseProgress from '@/components/runtime/GameReleaseProgress.vue'
@@ -257,7 +257,7 @@ watch(() => props.job.id, () => { showDownloads.value = false })
             </li>
           </ol>
           <p v-if="detail && model.phase !== 'waitingForRoom' && !(model.status === 'failed' && showFailureCause)" class="task-progress-detail-text">{{ detail }}</p>
-          <p v-if="!model.lifecycle && !downloads.recorded && !model.active" class="task-progress-task-id">{{ t('taskProgress.oldTask') }}</p>
+          <p v-if="isModProgressJob(job) && !downloads.recorded && !model.active" class="task-progress-task-id">{{ t('taskProgress.oldTask') }}</p>
           <p v-for="group in groups" :key="group.id" class="task-progress-task-id">{{ group.name }} · Workshop {{ group.id }}<template v-for="item in group.downloads" :key="item.key"><br />{{ item.targetId }}/{{ item.installationId }}<template v-if="item.message"> · {{ item.message }}</template></template></p>
           <p class="task-progress-task-id">{{ t('taskProgress.taskId') }} · {{ job.id }}</p>
         </div>

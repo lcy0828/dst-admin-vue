@@ -16,6 +16,7 @@ const baseURL = `${apiConfig.BASE_URL.replace(/\/$/, '')}/v2`
 const GAME_RELEASE_REQUEST_TIMEOUT = 65_000
 const GAME_VERSION_REQUEST_TIMEOUT = 12_000
 const RUNTIME_OVERVIEW_REQUEST_TIMEOUT = 35_000
+const VAULT_IMPORT_TIMEOUT = 4 * 60 * 60 * 1000
 let csrfToken = ''
 const authSessionCache = createAsyncResourceCache({ ttlMs: 1_000 })
 const capabilityCache = createAsyncResourceCache({ ttlMs: 30_000 })
@@ -1026,7 +1027,8 @@ export const backupSetsV2API = {
     data: { confirmation }, runtimeTarget: false
   }),
   /** @returns {Promise<{items: import('./distributedManagement').DistributedBackupSet[], total: number}>} */
-  list: roomId => client.get(`/rooms/${encode(roomId)}/backup-sets`, {
+  list: (roomId, { signal } = {}) => client.get(`/rooms/${encode(roomId)}/backup-sets`, {
+    signal,
     runtimeTarget: false,
     headers: { 'Cache-Control': 'no-store' }
   }),
@@ -1082,6 +1084,23 @@ export const playerActivityV2API = {
   combat: (roomId, params, options = {}) => client.get(`/rooms/${encode(roomId)}/player-activity/combat`, { runtimeTarget: false, params, ...options })
 }
 
+function showBackupJob(result) {
+  emitGlobalJobSubmitted(result?.job || result)
+  return result
+}
+
+export const backupVaultV2API = {
+  get: ({ signal } = {}) => managementAPI('getBackupVault', {}, { signal }),
+  archives: ({ signal, beforeId } = {}) => managementAPI('listRecoverableRoomArchives',
+    { query: beforeId ? { beforeId } : undefined }, { signal, timeout: 10 * 60 * 1000 }),
+  save: body => managementAPI('updateBackupVault', { body }, { timeout: 65_000 }),
+  coverage: (roomId, { signal } = {}) => managementAPI('getRoomBackupCoverage', { path: { roomId } }, { signal }),
+  replicate: backupSetId => managementAPI('replicateDistributedBackupSet', { path: { backupSetId } }).then(showBackupJob),
+  snapshot: () => managementAPI('createMachineBackup').then(showBackupJob),
+  importSet: backupSetId => managementAPI('importBackupSetAsNewRoom', { path: { backupSetId } }, { timeout: VAULT_IMPORT_TIMEOUT }).then(showBackupJob),
+  importCopy: body => managementAPI('importBackupVaultCopy', { body }, { timeout: VAULT_IMPORT_TIMEOUT }).then(showBackupJob)
+}
+
 export const saveImportsV2API = {
   list: () => client.get('/save-imports', {
     runtimeTarget: false,
@@ -1107,7 +1126,7 @@ export const saveImportsV2API = {
   }),
   apply: (importId, input) => client.post(`/save-imports/${encode(importId)}/actions/apply`, input, {
     runtimeTarget: false
-  }),
+  }).then(showBackupJob),
   delete: (importId, confirmation) => client.delete(`/save-imports/${encode(importId)}`, {
     data: { confirmation },
     runtimeTarget: false

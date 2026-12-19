@@ -9,7 +9,11 @@ export const isWorldProgressJob = job => worldProgressKinds.has(job?.kind)
 const isStopJob = job => ['room.stop', 'rooms.stop'].includes(job?.kind)
 export const isGameProgressJob = job => ['game.release', 'game.release.retry'].includes(job?.kind)
 export const isSoftwareProgressJob = job => job?.kind === 'software.update'
-export const isTaskProgressJob = job => isModProgressJob(job) || isWorldProgressJob(job) || isStopJob(job) || isGameProgressJob(job) || isSoftwareProgressJob(job)
+const backupPhases = new Map([
+  ['backup-vault.replicate', 'encryptingSave'], ['backup-vault.snapshot', 'machineBackup'],
+  ['save-import.analyze', 'analyzingSave'], ['save-import.apply', 'importingSave']
+])
+export const isTaskProgressJob = job => isModProgressJob(job) || isWorldProgressJob(job) || isStopJob(job) || isGameProgressJob(job) || isSoftwareProgressJob(job) || backupPhases.has(job?.kind)
 export const isActiveJob = job => ['queued', 'running'].includes(job?.status)
 
 export function canCancelProgressJob(job) {
@@ -91,6 +95,16 @@ export function worldRestartProgress(job = {}) {
 // These ranges are the existing modupdates service's workflow milestones,
 // not estimates of elapsed time. Only bytes provide a download percentage.
 export function taskProgress(job = {}) {
+  if (backupPhases.has(job.kind)) {
+    // The vault reports workflow milestones, not a byte-level upload percentage.
+    const active = isActiveJob(job)
+    const stages = job.kind.startsWith('save-import.') ? [backupPhases.get(job.kind)] : [backupPhases.get(job.kind), 'copyingBackup', 'checkingBackup']
+    const step = stages.length === 1 ? 0 : job.progress >= 80 ? 2 : job.progress >= 40 ? 1 : 0
+    const phase = job.status === 'queued' ? 'queued' : stages[step]
+    return { restart: false, lifecycle: false, stages, item: {}, phase, step, active, transfer: null,
+      status: active ? phase : job.status === 'succeeded' ? 'succeeded' : job.status === 'canceled' ? 'canceled' : 'failed',
+      percent: job.status === 'succeeded' ? 100 : null }
+  }
   if (isGameProgressJob(job) || isSoftwareProgressJob(job)) {
     const phase = job.status === 'queued' ? 'queued' : job.progressDetail?.phase || 'checking'
     const active = isActiveJob(job)

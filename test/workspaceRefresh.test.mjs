@@ -29,7 +29,7 @@ function fixture() {
     playerApi,
     playersV2API,
     waitForV2Job: async value => value,
-    backupSetsV2API: { list: async () => ({ items: [{ id: 'backup-1' }] }) },
+    backupSetsV2API: { list: async () => { calls.push(['backup-list']); return { items: [] } } },
     topologyV2API: {
       get: async () => { calls.push(['topology']); return {} },
       infrastructure: async () => { calls.push(['infrastructure']); return {} }
@@ -202,7 +202,7 @@ for (const change of ['room', 'unmount']) {
   })
 }
 
-test('room context keeps telemetry and backups without requesting closed tools', async () => {
+test('room context keeps telemetry without loading or verifying every backup and without requesting closed tools', async () => {
   const { state, calls, worldStatesV2API } = fixture()
   let complete
   worldStatesV2API.list = () => new Promise(resolve => { complete = resolve })
@@ -213,7 +213,7 @@ test('room context keeps telemetry and backups without requesting closed tools',
   await pending
   assert.equal(state.contextLoading, false)
   assert.equal(state.worldStateSnapshots[0].cycles, 201)
-  assert.equal(state.backups[0].id, 'backup-1')
+  assert.equal(calls.some(([name]) => name === 'backup-list'), false)
   assert.equal(calls.some(([name]) => ['topology', 'infrastructure', 'configuration', 'egress'].includes(name)), false)
 })
 
@@ -226,7 +226,7 @@ test('a player refresh cannot invalidate room loading or leave subsequent pollin
   finishWorlds({ items: [] })
   await context
   assert.equal(state.contextLoading, false)
-  assert.equal(state.backups[0].id, 'backup-1')
+  assert.equal(state.worldStateSnapshots.length, 0)
 })
 
 test('a temporary player list failure preserves the visible cards and retries on the next read', async () => {

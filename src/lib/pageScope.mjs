@@ -27,7 +27,8 @@ export function preferredRoomId(rooms, requested, { allowAll = false, targetId =
   const explicit = typeof requested === 'string'
   const reference = explicit ? requested : readWorkspaceSelection(targetId).roomId
   if (reference) {
-    const match = items.find(room => [room.id, room.name, room.directoryName].includes(reference))
+    const match = items.find(room => String(room.id) === reference) ||
+      items.find(room => room.directoryName === reference) || items.find(room => room.name === reference)
     if (match) return String(match.id)
     // A broken deep link must not silently open another room's configuration.
     if (explicit) return ''

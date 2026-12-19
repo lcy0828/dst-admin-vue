@@ -19,6 +19,8 @@
     </div>
 
     <RoomScopeSelect v-model="selectedRoomId" :rooms="rooms" :loading="loadingRooms" :disabled="operationRunning" />
+    <RoomBackupCoverage v-if="selectedRoomId" ref="coveragePanel" :room-id="selectedRoomId" @status="coverage = $event" @vault="emit('vault')" />
+    <p v-if="preparingImport" role="status" class="flex items-center gap-2 text-sm"><Spinner />{{ t('backupVault.preparing') }}</p>
 
     <BackupSchedulePanel v-if="selectedRoomId && !isSystemCategory" :key="selectedRoomId" :room-id="selectedRoomId" />
 
@@ -84,6 +86,7 @@
           <RefreshCw data-icon="inline-start" />
           {{ t('common.actions.refresh') }}
         </UiButton>
+        <UiButton v-if="!selectedRoomId" variant="outline" @click="emit('vault')">{{ t('backupVault.findRoom') }}</UiButton>
       </EmptyContent>
     </Empty>
 
@@ -129,15 +132,24 @@
             <TableCell>{{ formatBytes(backupSet.size) }}</TableCell>
             <TableCell class="min-w-44 text-xs text-muted-foreground">{{ formatTime(backupSet.createdAt) }}</TableCell>
             <TableCell>
-              <div class="flex justify-end gap-1">
+              <div class="flex flex-wrap justify-end gap-1">
                 <UiButton v-if="backupSet.source !== 'legacy'" size="sm" variant="outline" @click="openDetails(backupSet)">
                   <Eye data-icon="inline-start" />
                   {{ t('distributed.backups.details') }}
                 </UiButton>
-                <UiButton size="sm" :disabled="backupSet.status !== 'verified' || !backupSet.restorable || operationRunning" :title="!backupSet.restorable ? t('distributed.backups.notRestorable') : undefined" @click="openRestoreDialog(backupSet)">
+                <UiButton size="sm" :disabled="!restorable(backupSet) || operationRunning || loading" :title="!backupSet.restorable ? t('distributed.backups.notRestorable') : undefined" @click="openRestoreDialog(backupSet)">
                   <History data-icon="inline-start" />
                   {{ t('distributed.backups.restore') }}
                 </UiButton>
+                <template v-if="!coverage?.unsupported && usableBackupSet(backupSet)">
+                  <UiButton size="sm" variant="outline" :disabled="operationRunning || loading" @click="prepareBackup(backupSet, true)">
+                    {{ t('backupVault.newRoom') }}
+                  </UiButton>
+                  <UiButton size="icon-sm" variant="outline" :title="t('backupVault.copy')" :disabled="operationRunning || loading" @click="prepareBackup(backupSet, false)">
+                    <CloudUpload />
+                    <span class="sr-only">{{ t('backupVault.copy') }}</span>
+                  </UiButton>
+                </template>
                 <UiButton size="icon-sm" variant="outline" :title="t('backups.actions.download')" :disabled="Boolean(downloadingBackupId) || backupSet.status !== 'verified'" @click="downloadBackup(backupSet)">
                   <Spinner v-if="downloadingBackupId === backupSet.id" data-icon="inline-start" />
                   <Download v-else data-icon="inline-start" />
@@ -200,19 +212,19 @@
     <Dialog v-model:open="detailsDialogOpen">
       <DialogScrollContent class="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{{ selectedSet?.name || t('distributed.backups.detailsDialog.title') }}</DialogTitle>
+          <DialogTitle>{{ detailsSet?.name || t('distributed.backups.detailsDialog.title') }}</DialogTitle>
           <DialogDescription>{{ t('distributed.backups.detailsDialog.description') }}</DialogDescription>
         </DialogHeader>
         <div v-if="detailsLoading" class="flex flex-col gap-2">
           <Skeleton v-for="index in 4" :key="index" class="h-12 w-full" />
         </div>
-        <template v-else-if="selectedSet">
-          <Alert v-if="failureMessage(selectedSet)" variant="destructive">
+        <template v-else-if="detailsSet">
+          <Alert v-if="failureMessage(detailsSet)" variant="destructive">
             <TriangleAlert />
             <AlertTitle>{{ t('distributed.backups.failureTitle') }}</AlertTitle>
-            <AlertDescription>{{ failureMessage(selectedSet) }}</AlertDescription>
+            <AlertDescription>{{ failureMessage(detailsSet) }}</AlertDescription>
           </Alert>
-          <Alert v-else-if="!selectedSet.restorable && backupArtifactState(selectedSet) === 'available'" variant="destructive">
+          <Alert v-else-if="!detailsSet.restorable && backupArtifactState(detailsSet) === 'available'" variant="destructive">
             <TriangleAlert />
             <AlertTitle>{{ t('distributed.backups.notRestorableTitle') }}</AlertTitle>
             <AlertDescription>{{ t('distributed.backups.notRestorable') }}</AlertDescription>
@@ -222,7 +234,7 @@
             <AlertTitle>{{ t('distributed.backups.operationSummary', { kind: operationKindLabel(selectedOperation.kind), status: operationStatusLabel(selectedOperation.status) }) }}</AlertTitle>
             <AlertDescription>{{ t('distributed.backups.operationUpdatedAt', { time: formatTime(selectedOperation.updatedAt) }) }}</AlertDescription>
           </Alert>
-          <div class="flex flex-col gap-2 rounded-md border p-3 text-sm"><span class="font-medium">{{ contentKindLabel(selectedSet) }}</span><span>{{ formatTime(selectedSet.createdAt) }} · {{ formatBytes(selectedSet.size) }}</span><div v-for="part in selectedSet.parts || []" :key="part.id" class="flex flex-wrap items-center gap-2"><span>{{ part.worldName || t('distributed.backups.partColumns.world') }}</span><Badge :variant="partStatusVariant(part.status)">{{ partStatusLabel(part.status) }}</Badge><span>{{ formatBytes(part.size) }}</span></div></div>
+          <div class="flex flex-col gap-2 rounded-md border p-3 text-sm"><span class="font-medium">{{ contentKindLabel(detailsSet) }}</span><span>{{ formatTime(detailsSet.createdAt) }} · {{ formatBytes(detailsSet.size) }}</span><div v-for="part in detailsSet.parts || []" :key="part.id" class="flex flex-wrap items-center gap-2"><span>{{ part.worldName || t('distributed.backups.partColumns.world') }}</span><Badge :variant="partStatusVariant(part.status)">{{ partStatusLabel(part.status) }}</Badge><span>{{ formatBytes(part.size) }}</span></div></div>
           <Collapsible class="min-w-0 rounded-md border p-3">
             <CollapsibleTrigger as-child>
               <UiButton type="button" variant="ghost" size="sm" class="group h-auto w-full justify-between gap-2 px-0 py-0 text-sm font-normal hover:bg-transparent">
@@ -232,21 +244,21 @@
             </CollapsibleTrigger>
             <CollapsibleContent class="flex min-w-0 flex-col gap-4 pt-3">
           <dl class="grid gap-3 text-sm sm:grid-cols-3">
-            <div><dt class="text-muted-foreground">{{ t('distributed.backups.columns.mode') }}</dt><dd class="mt-1 font-medium">{{ backupModeLabel(selectedSet.mode) }}</dd></div>
-            <div><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.manifest') }}</dt><dd class="mt-1 font-medium">v{{ selectedSet.manifestVersion }}</dd></div>
-            <div><dt class="text-muted-foreground">{{ t('distributed.backups.columns.size') }}</dt><dd class="mt-1 font-medium">{{ formatBytes(selectedSet.size) }}</dd></div>
-            <div><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.files') }}</dt><dd class="mt-1 font-medium">{{ selectedSet.fileCount }}</dd></div>
-            <div><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.contentKind') }}</dt><dd class="mt-1"><Badge :variant="selectedSet.restorable ? 'secondary' : 'destructive'">{{ contentKindLabel(selectedSet) }}</Badge></dd></div>
-            <div class="sm:col-span-3"><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.topologyRevision') }}</dt><dd class="mt-1 break-all font-mono text-xs">{{ selectedSet.topologyRevision }}</dd></div>
-            <div v-if="selectedSet.mode === 'hot-consistent'" class="sm:col-span-2"><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.barrierId') }}</dt><dd class="mt-1 break-all font-mono text-xs">{{ selectedSet.barrierId || '--' }}</dd></div>
-            <div v-if="selectedSet.mode === 'hot-consistent'"><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.snapshot') }}</dt><dd class="mt-1 font-medium tabular-nums">{{ selectedSet.snapshot ?? '--' }}</dd></div>
-            <div v-if="selectedSet.barrierAttempts"><dt class="text-muted-foreground">{{ t('distributed.backups.attempts') }}</dt><dd class="mt-1">{{ selectedSet.barrierAttempts }}</dd></div>
-            <div v-if="selectedSet.barrierReleaseState"><dt class="text-muted-foreground">{{ t('distributed.backups.releaseLabel') }}</dt><dd class="mt-1">{{ t(`distributed.backups.releaseStates.${selectedSet.barrierReleaseState}`) }}</dd></div>
-            <div v-if="selectedSet.failurePhase"><dt class="text-muted-foreground">{{ t('distributed.backups.failurePhase') }}</dt><dd class="mt-1">{{ operationPhaseLabel(selectedSet.failurePhase) }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ t('distributed.backups.columns.mode') }}</dt><dd class="mt-1 font-medium">{{ backupModeLabel(detailsSet.mode) }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.manifest') }}</dt><dd class="mt-1 font-medium">v{{ detailsSet.manifestVersion }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ t('distributed.backups.columns.size') }}</dt><dd class="mt-1 font-medium">{{ formatBytes(detailsSet.size) }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.files') }}</dt><dd class="mt-1 font-medium">{{ detailsSet.fileCount }}</dd></div>
+            <div><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.contentKind') }}</dt><dd class="mt-1"><Badge :variant="detailsSet.restorable ? 'secondary' : 'destructive'">{{ contentKindLabel(detailsSet) }}</Badge></dd></div>
+            <div class="sm:col-span-3"><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.topologyRevision') }}</dt><dd class="mt-1 break-all font-mono text-xs">{{ detailsSet.topologyRevision }}</dd></div>
+            <div v-if="detailsSet.mode === 'hot-consistent'" class="sm:col-span-2"><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.barrierId') }}</dt><dd class="mt-1 break-all font-mono text-xs">{{ detailsSet.barrierId || '--' }}</dd></div>
+            <div v-if="detailsSet.mode === 'hot-consistent'"><dt class="text-muted-foreground">{{ t('distributed.backups.detailsDialog.snapshot') }}</dt><dd class="mt-1 font-medium tabular-nums">{{ detailsSet.snapshot ?? '--' }}</dd></div>
+            <div v-if="detailsSet.barrierAttempts"><dt class="text-muted-foreground">{{ t('distributed.backups.attempts') }}</dt><dd class="mt-1">{{ detailsSet.barrierAttempts }}</dd></div>
+            <div v-if="detailsSet.barrierReleaseState"><dt class="text-muted-foreground">{{ t('distributed.backups.releaseLabel') }}</dt><dd class="mt-1">{{ t(`distributed.backups.releaseStates.${detailsSet.barrierReleaseState}`) }}</dd></div>
+            <div v-if="detailsSet.failurePhase"><dt class="text-muted-foreground">{{ t('distributed.backups.failurePhase') }}</dt><dd class="mt-1">{{ operationPhaseLabel(detailsSet.failurePhase) }}</dd></div>
             <div v-if="selectedOperation"><dt class="text-muted-foreground">{{ t('distributed.backups.operationPhase') }}</dt><dd class="mt-1 font-medium">{{ operationPhaseLabel(selectedOperation.phase) }}</dd></div>
             <div v-if="selectedOperation?.protectionSetId" class="sm:col-span-2"><dt class="text-muted-foreground">{{ t('distributed.backups.protectionSet') }}</dt><dd class="mt-1 break-all font-mono text-xs">{{ selectedOperation.protectionSetId }}</dd></div>
           </dl>
-          <Collapsible v-if="selectedSet.failure || selectedSet.validationError || selectedOperation?.failure">
+          <Collapsible v-if="detailsSet.failure || detailsSet.validationError || selectedOperation?.failure">
             <CollapsibleTrigger as-child><UiButton variant="outline" size="sm">{{ t('distributed.backups.technicalDetails') }}</UiButton></CollapsibleTrigger>
             <CollapsibleContent><pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{{ technicalDetails }}</pre></CollapsibleContent>
           </Collapsible>
@@ -254,7 +266,7 @@
             <UiTable class="min-w-[680px]">
               <TableHeader><TableRow><TableHead>{{ t('distributed.backups.partColumns.world') }}</TableHead><TableHead>{{ t('distributed.backups.partColumns.target') }}</TableHead><TableHead>{{ t('distributed.backups.partColumns.status') }}</TableHead><TableHead>{{ t('distributed.backups.partColumns.barrier') }}</TableHead><TableHead>{{ t('distributed.backups.columns.size') }}</TableHead><TableHead>SHA-256</TableHead></TableRow></TableHeader>
               <TableBody>
-                <TableRow v-for="part in selectedSet.parts || []" :key="part.id">
+                <TableRow v-for="part in detailsSet.parts || []" :key="part.id">
                   <TableCell>
                     <div class="flex min-w-56 flex-col items-start gap-1">
                       <span class="font-medium">{{ part.worldName }}</span>
@@ -271,7 +283,7 @@
                   <TableCell>{{ part.targetId === 'local' ? t('distributed.infrastructure.providerKinds.local') : part.targetId }}</TableCell>
                   <TableCell><Badge :variant="partStatusVariant(part.status)">{{ partStatusLabel(part.status) }}</Badge></TableCell>
                   <TableCell>
-                    <div v-if="selectedSet.mode === 'hot-consistent'" class="flex min-w-64 flex-col gap-1 text-xs">
+                    <div v-if="detailsSet.mode === 'hot-consistent'" class="flex min-w-64 flex-col gap-1 text-xs">
                       <span>{{ t('distributed.backups.detailsDialog.snapshotTransition', { before: part.snapshotBefore ?? '--', after: part.snapshotAfter ?? '--' }) }}</span>
                       <span class="font-mono text-muted-foreground">{{ part.barrierSessionId || '--' }} · {{ part.barrierInstanceId || '--' }}</span>
                       <span class="text-muted-foreground">{{ formatTime(part.barrierCompletedAt) }}</span>
@@ -297,6 +309,10 @@
           <DialogTitle>{{ t('distributed.backups.restoreDialog.title') }}</DialogTitle>
           <DialogDescription>{{ t('distributed.backups.restoreDialog.description') }}</DialogDescription>
         </DialogHeader>
+        <div v-if="selectedSet" class="break-words text-sm">
+          <p class="font-medium">{{ [selectedRoom?.name, selectedRoom?.directoryName].filter(Boolean).join(' · ') }}</p>
+          <p class="text-muted-foreground">{{ selectedSet.name }} · {{ formatTime(selectedSet.createdAt) }}</p>
+        </div>
         <Alert variant="destructive">
           <TriangleAlert />
           <AlertTitle>{{ t('distributed.backups.restoreDialog.overwriteTitle') }}</AlertTitle>
@@ -304,7 +320,7 @@
         </Alert>
         <DialogFooter>
           <UiButton variant="outline" :disabled="operationRunning" @click="restoreDialogOpen = false">{{ t('common.actions.cancel') }}</UiButton>
-          <UiButton variant="destructive" :disabled="operationRunning" @click="restoreSet">
+          <UiButton variant="destructive" :disabled="operationRunning || !canRestore" @click="restoreSet">
             <Spinner v-if="operationRunning" data-icon="inline-start" />
             {{ t('distributed.backups.restoreDialog.confirm') }}
           </UiButton>
@@ -320,12 +336,14 @@ import { preferredRoomId } from '@/lib/pageScope.mjs'
 import { useRoute, useRouter } from 'vue-router'
 const roomRoute = useRoute()
 const router = useRouter()
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, CircleAlert, DatabaseBackup, Download, Eye, Flame, History, RefreshCw, ShieldCheck, Snowflake, Trash2, TriangleAlert } from '@lucide/vue'
+import { ChevronDown, CircleAlert, CloudUpload, DatabaseBackup, Download, Eye, Flame, History, RefreshCw, ShieldCheck, Snowflake, Trash2, TriangleAlert } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import BackupSchedulePanel from './BackupSchedulePanel.vue'
-import { backupsV2API, backupSetsV2API, roomsV2API } from '@/api/v2'
+import RoomBackupCoverage from '@/components/rooms/RoomBackupCoverage.vue'
+import { backupsV2API, backupSetsV2API, backupVaultV2API, roomsV2API } from '@/api/v2'
+import { usableBackupSet, validBackupJob, vaultActionError } from '@/lib/backupVault.mjs'
 import { backupArtifactState, backupFailureMessage, verifiedBackupParts } from '@/lib/backupResults.mjs'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { formatSystemDateTime } from '@/lib/dateTime.mjs'
@@ -344,7 +362,19 @@ import { Table as UiTable, TableBody, TableCell, TableHead, TableHeader, TableRo
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 const { locale, t } = useI18n()
+const emit = defineEmits(['prepared', 'vault', 'busy', 'room-change'])
+const coverage = ref(null)
+const coveragePanel = ref(null)
+const preparingImport = ref(false)
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+  requestSequence++
+  roomRequestSequence++
+  detailsRequestSequence++
+})
 const props = defineProps({
+  currentRoomId: String,
   category: {
     type: String,
     default: 'saves',
@@ -357,6 +387,7 @@ const sets = ref([])
 const legacyBackups = ref([])
 const operations = ref([])
 const selectedSet = ref(null)
+const detailsSet = ref(null)
 const loadingRooms = ref(false)
 const loading = ref(false)
 const detailsLoading = ref(false)
@@ -378,8 +409,8 @@ let loadedSetsRoomId = ''
 
 const recoveryOperations = computed(() => operations.value.filter(operation => operation.status === 'recovery_required'))
 const backupModeKey = computed(() => backupMode.value === 'hot-consistent' ? 'hot' : 'cold')
-const selectedOperation = computed(() => selectedSet.value ? latestOperation(selectedSet.value.id) : null)
-const technicalDetails = computed(() => [...new Set([selectedSet.value?.failure, selectedSet.value?.validationError, selectedOperation.value?.failure].filter(Boolean))].join('\n'))
+const selectedOperation = computed(() => detailsSet.value ? latestOperation(detailsSet.value.id) : null)
+const technicalDetails = computed(() => [...new Set([detailsSet.value?.failure, detailsSet.value?.validationError, selectedOperation.value?.failure].filter(Boolean))].join('\n'))
 const selectedRoom = computed(() => rooms.value.find(room => String(room.id) === selectedRoomId.value) || null)
 const isSystemCategory = computed(() => props.category === 'system')
 const backupItems = computed(() => [
@@ -394,6 +425,17 @@ const backupItems = computed(() => [
 const visibleBackupItems = computed(() => backupItems.value.filter(item => (
   isSystemCategory.value ? backupCategory(item.kind) === 'system' : backupCategory(item.kind) === 'saves'
 )))
+const canRestore = computed(() => restoreDialogOpen.value && !loading.value && currentItem(selectedSet.value) && restorable(selectedSet.value))
+
+function currentItem(item) {
+  return Boolean(item?.id && item.roomId === selectedRoomId.value && selectedRoom.value &&
+    visibleBackupItems.value.some(row => row.id === item.id && row.source === item.source && row.roomId === item.roomId &&
+      row.roomName === item.roomName && row.name === item.name && row.createdAt === item.createdAt && restorable(row)))
+}
+
+function restorable(item) {
+  return item?.status === 'verified' && item.restorable === true && backupArtifactState(item) === 'available'
+}
 
 function backupCategory(kind) {
   return String(kind || '').trim().toLowerCase() === 'protection' ? 'system' : 'saves'
@@ -418,7 +460,7 @@ async function loadRooms() {
     if (sequence !== roomRequestSequence) return false
     rooms.value = response.items || []
     if (!rooms.value.some(room => String(room.id) === selectedRoomId.value)) {
-      selectedRoomId.value = preferredRoomId(rooms.value, roomRoute.query.roomId)
+      selectedRoomId.value = preferredRoomId(rooms.value, props.currentRoomId || roomRoute.query.roomId)
     }
     return true
   } catch (cause) {
@@ -443,6 +485,7 @@ async function loadSets() {
     return { setsLoaded: true, operationsLoaded: true }
   }
   const roomId = selectedRoomId.value
+  if (loadedSetsRoomId === roomId) void coveragePanel.value?.refresh()
   if (loadedSetsRoomId !== roomId) {
     sets.value = []
     legacyBackups.value = []
@@ -485,6 +528,36 @@ async function loadSets() {
   }
 }
 
+async function prepareBackup(item, createRoom) {
+  if (operationRunning.value || loading.value || coverage.value?.unsupported || !currentItem(item) || !usableBackupSet(item)) return
+  if (!createRoom && !coverage.value?.configured) {
+    emit('vault')
+    return
+  }
+  operationRunning.value = true
+  preparingImport.value = createRoom
+  emit('busy', true)
+  try {
+    if (createRoom) {
+      const result = await backupVaultV2API.importSet(item.id)
+      if (disposed) return
+      if (!result?.import?.id || !validBackupJob(result.job, 'save-import.analyze', result.import.id)) throw new Error(t('backupVault.unknownResult'))
+      emit('prepared', result)
+    } else {
+      const job = await backupVaultV2API.replicate(item.id)
+      if (!validBackupJob(job, 'backup-vault.replicate') || (job.roomId && job.roomId !== item.roomId)) throw new Error(t('backupVault.unknownResult'))
+      if (['failed', 'canceled'].includes(job.status)) throw new Error(t('backupVault.failed'))
+      if (!disposed) toast.success(t('backupVault.submitted'))
+    }
+  } catch (cause) {
+    if (!disposed) toast.error(vaultActionError(cause, t, locale.value))
+  } finally {
+    preparingImport.value = false
+    operationRunning.value = false
+    emit('busy', false)
+  }
+}
+
 function openCreateDialog() {
   backupName.value = ''
   backupMode.value = 'hot-consistent'
@@ -522,12 +595,14 @@ function createBackupError(cause) {
 
 async function openDetails(backupSet) {
   const sequence = ++detailsRequestSequence
-  selectedSet.value = backupSet
+  detailsSet.value = backupSet
   detailsDialogOpen.value = true
   detailsLoading.value = true
   try {
     const value = await backupSetsV2API.get(backupSet.id)
-    if (sequence === detailsRequestSequence) selectedSet.value = value
+    if (sequence !== detailsRequestSequence || !detailsDialogOpen.value) return
+    if (value?.id !== backupSet.id || value.roomId !== selectedRoomId.value) throw new Error(t('common.errors.unknown'))
+    detailsSet.value = value
   } catch (cause) {
     if (sequence !== detailsRequestSequence) return
     toast.error(t('distributed.backups.feedback.detailsFailed', { error: cause.message || t('common.errors.unknown') }))
@@ -537,7 +612,7 @@ async function openDetails(backupSet) {
 }
 
 function openRestoreDialog(backupSet) {
-  if (!backupSet?.restorable) {
+  if (operationRunning.value || loading.value || !currentItem(backupSet) || !restorable(backupSet)) {
     toast.error(backupSet?.validationError || t('distributed.backups.notRestorable'))
     return
   }
@@ -546,22 +621,27 @@ function openRestoreDialog(backupSet) {
 }
 
 async function restoreSet() {
-  if (!selectedSet.value || operationRunning.value) return
+  if (!canRestore.value || operationRunning.value) return
+  const target = selectedSet.value
   const confirmation = selectedSet.value.roomName
   operationRunning.value = true
   try {
-    const job = selectedSet.value.source === 'legacy'
-      ? await backupsV2API.restore(selectedSet.value.id, confirmation)
-      : await backupSetsV2API.restore(selectedSet.value.id, confirmation)
+    const job = target.source === 'legacy'
+      ? await backupsV2API.restore(target.id, confirmation)
+      : await backupSetsV2API.restore(target.id, confirmation)
     await waitForV2Job(job, 15 * 60 * 1000)
+    if (disposed || selectedRoomId.value !== target.roomId) return
     restoreDialogOpen.value = false
     const refreshedState = await loadSets()
-    const operation = selectedSet.value.source === 'legacy' ? null : latestOperation(selectedSet.value.id)
-    if (selectedSet.value.source === 'legacy') toast.success(t('distributed.backups.feedback.restored'))
+    if (disposed || selectedRoomId.value !== target.roomId) return
+    const operation = target.source === 'legacy' ? null : latestOperation(target.id)
+    if (target.source === 'legacy') toast.success(t('distributed.backups.feedback.restored'))
     else if (!refreshedState?.setsLoaded || !refreshedState.operationsLoaded || !operation) toast.warning(t('distributed.backups.feedback.operationStateUnknown'))
     else if (operation.status === 'recovery_required') toast.warning(t('distributed.backups.feedback.recoveryPending'))
+    else if (operation.kind !== 'restore' || operation.status !== 'succeeded') toast.warning(t('distributed.backups.feedback.operationStateUnknown'))
     else toast.success(t('distributed.backups.feedback.restored'))
   } catch (cause) {
+    if (disposed || selectedRoomId.value !== target.roomId) return
     toast.error(t('distributed.backups.feedback.restoreFailed', { error: cause.message || t('common.errors.unknown') }))
   } finally {
     operationRunning.value = false
@@ -723,7 +803,24 @@ function formatTime(value) {
   })
 }
 
-watch(selectedRoomId, () => { void loadSets() })
+watch(detailsDialogOpen, open => {
+  if (!open) {
+    detailsRequestSequence++
+    detailsLoading.value = false
+    detailsSet.value = null
+  }
+}, { flush: 'sync' })
+watch([selectedRoomId, isSystemCategory], () => {
+  createDialogOpen.value = false
+  restoreDialogOpen.value = false
+  detailsDialogOpen.value = false
+  selectedSet.value = null
+}, { flush: 'sync' })
+watch(selectedRoomId, roomId => {
+  coverage.value = null
+  emit('room-change', roomId)
+  void loadSets()
+})
 
 onMounted(async () => {
   await loadRooms()

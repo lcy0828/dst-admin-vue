@@ -259,6 +259,7 @@ test('SaveImportsPanel pauses background polling while hidden and catches up on 
     window: env.window,
     onMounted: fn => mounts.push(fn),
     onBeforeUnmount: fn => unmounts.push(fn),
+    props: { preparedImport: null },
     imports,
     disposed: false,
     refreshTimer: null,

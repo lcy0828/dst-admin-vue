@@ -1,6 +1,6 @@
 <template>
   <div class="flex min-w-0 flex-col gap-4">
-    <Card>
+    <Card v-if="!preparedImport">
       <CardHeader>
         <CardTitle>{{ t('backups.imports.upload.title') }}</CardTitle>
         <CardDescription>{{ t(createOnly ? 'setup.importUploadDescription' : 'backups.imports.upload.description') }}</CardDescription>
@@ -62,8 +62,8 @@
 
     <Card>
       <CardHeader>
-        <CardTitle>{{ t('backups.imports.list.title') }}</CardTitle>
-        <CardDescription>{{ t('backups.imports.list.description') }}</CardDescription>
+        <CardTitle>{{ t(preparedImport ? (newRoomOnly ? 'backupVault.newRoom' : 'backupVault.recoverRoom') : 'backups.imports.list.title') }}</CardTitle>
+        <CardDescription>{{ t(preparedImport ? (newRoomOnly ? 'backupVault.newRoomHint' : 'backupVault.findHint') : 'backups.imports.list.description') }}</CardDescription>
         <CardAction>
           <UiButton variant="outline" size="sm" :disabled="loading" @click="loadImports">
             <Spinner v-if="loading" data-icon="inline-start" />
@@ -166,7 +166,7 @@
       <DialogScrollContent class="sm:max-w-6xl">
         <DialogHeader>
           <DialogTitle>{{ selectedImport?.name || t('backups.imports.details.title') }}</DialogTitle>
-          <DialogDescription>{{ t('backups.imports.details.description') }}</DialogDescription>
+          <DialogDescription>{{ t(newRoomOnly ? 'backupVault.newRoomHint' : 'backups.imports.details.description') }}</DialogDescription>
         </DialogHeader>
 
         <div v-if="detailLoading" class="flex flex-col gap-3 py-2">
@@ -220,6 +220,10 @@
             </dl>
           </section>
 
+          <div v-if="selectedJob" role="status" class="flex items-center gap-2 text-sm">
+            <Spinner />
+            {{ t(selectedJob.kind === 'save-import.apply' ? 'backups.imports.jobs.applying' : 'backups.imports.jobs.analyzing') }}
+          </div>
           <template v-if="selectedImport.manifest?.candidates?.length">
             <Separator />
             <Field>
@@ -301,10 +305,10 @@
               <section class="flex flex-col gap-4" :aria-labelledby="'deployment-heading'">
                 <div>
                   <h3 id="deployment-heading" class="text-base font-medium">{{ t('backups.imports.apply.title') }}</h3>
-                  <p class="mt-1 text-sm text-muted-foreground">{{ t(createOnly ? 'setup.importPlanDescription' : 'backups.imports.apply.description') }}</p>
+                  <p class="mt-1 text-sm text-muted-foreground">{{ t(newRoomOnly ? 'backupVault.newRoomHint' : 'backups.imports.apply.description') }}</p>
                 </div>
 
-                <FieldSet>
+                <FieldSet v-if="!newRoomOnly">
                   <FieldLegend>{{ t('backups.imports.apply.mode.label') }}</FieldLegend>
                   <RadioGroup v-model="applyPlan.mode" class="sm:grid-cols-3" @update:model-value="changeApplyMode">
                     <FieldLabel v-for="mode in applyModes" :key="mode.value">
@@ -331,7 +335,7 @@
                       <FieldLabel>{{ t('backups.imports.apply.targetRoom') }}</FieldLabel>
                       <UiSelect v-model="applyPlan.targetRoomId">
                         <SelectTrigger><SelectValue :placeholder="t('backups.imports.apply.selectTargetRoom')" /></SelectTrigger>
-                        <SelectContent><SelectGroup><SelectItem v-for="room in rooms" :key="room.id" :value="room.id">{{ room.name }}</SelectItem></SelectGroup></SelectContent>
+                        <SelectContent><SelectGroup><SelectItem v-for="room in rooms" :key="room.id" :value="room.id">{{ [room.name, room.directoryName].filter(Boolean).join(' · ') }}</SelectItem></SelectGroup></SelectContent>
                       </UiSelect>
                       <FieldDescription>{{ t('backups.imports.apply.replaceDescription') }}</FieldDescription>
                     </Field>
@@ -444,18 +448,15 @@
                   <AlertTitle>{{ t('backups.imports.apply.replaceWarningTitle') }}</AlertTitle>
                   <AlertDescription>{{ t('backups.imports.apply.replaceWarningDescription') }}</AlertDescription>
                 </Alert>
+                <Field v-if="applyPlan.mode === 'replace' && selectedTargetRoom" orientation="horizontal">
+                  <UiCheckbox id="overwrite-room" :model-value="replacementConfirmed" @update:model-value="confirmReplacement" />
+                  <FieldLabel for="overwrite-room">{{ t('backupVault.confirmRoom', { name: [selectedTargetRoom.name, selectedTargetRoom.directoryName].filter(Boolean).join(' · ') }) }}</FieldLabel>
+                </Field>
 
-                <div v-if="selectedJob" class="flex flex-col gap-2">
-                  <div class="flex items-center justify-between gap-3 text-sm">
-                    <span>{{ t(`backups.imports.jobs.${selectedJob.kind === 'save-import.apply' ? 'applying' : 'analyzing'}`) }}</span>
-                    <span class="text-muted-foreground">{{ selectedJob.progress || 0 }}%</span>
-                  </div>
-                  <UiProgress :model-value="selectedJob.progress || 0" />
-                </div>
               </section>
             </template>
           </template>
-          <Empty v-else-if="selectedImport.status !== 'invalid'">
+          <Empty v-else-if="!selectedJob && !detailError && selectedImport.status !== 'invalid'">
             <EmptyHeader><EmptyTitle>{{ t('backups.imports.details.notReady') }}</EmptyTitle><EmptyDescription>{{ t('backups.imports.details.notReadyDescription') }}</EmptyDescription></EmptyHeader>
           </Empty>
         </div>
@@ -513,7 +514,7 @@ import {
   Upload
 } from '@lucide/vue'
 import { formatSystemDateTime } from '@/lib/dateTime.mjs'
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 
@@ -554,7 +555,12 @@ import {
   validateSaveImportPlan
 } from '@/lib/saveImportSupport.mjs'
 
-const props = defineProps({ createOnly: { type: Boolean, default: false } })
+import { unusedImportDirectory, validBackupJob } from '@/lib/backupVault.mjs'
+
+const props = defineProps({
+  createOnly: { type: Boolean, default: false },
+  preparedImport: { type: Object, default: null }
+})
 const emit = defineEmits(['rooms-changed'])
 const { locale, te, t } = useI18n()
 
@@ -562,7 +568,7 @@ const applyModes = computed(() => [
   { value: 'new', titleKey: 'backups.imports.apply.mode.new', descriptionKey: 'backups.imports.apply.mode.newDescription' },
   { value: 'replace', titleKey: 'backups.imports.apply.mode.replace', descriptionKey: 'backups.imports.apply.mode.replaceDescription' },
   { value: 'clone', titleKey: 'backups.imports.apply.mode.clone', descriptionKey: 'backups.imports.apply.mode.cloneDescription' }
-].filter(mode => !props.createOnly || mode.value === 'new'))
+].filter(mode => !newRoomOnly.value || mode.value === 'new'))
 
 const imports = ref([])
 const rooms = ref([])
@@ -579,6 +585,7 @@ const detailsOpen = ref(false)
 const detailLoading = ref(false)
 const detailError = ref('')
 const selectedImport = ref(null)
+const newRoomOnly = computed(() => props.createOnly || props.preparedImport?.import?.newRoomOnly === true || selectedImport.value?.newRoomOnly === true)
 const selectedCandidateId = ref('')
 const applying = ref(false)
 const deleteOpen = ref(false)
@@ -602,12 +609,37 @@ const allDiagnostics = computed(() => [
   ...(selectedCandidate.value?.diagnostics || [])
 ])
 const selectedTargetRoom = computed(() => rooms.value.find(room => room.id === applyPlan.targetRoomId) || null)
+const replacementConfirmed = computed(() => Boolean(!roomsLoadError.value && selectedTargetRoom.value?.name && applyPlan.confirmation === selectedTargetRoom.value.name))
 const selectedJob = computed(() => selectedImport.value ? jobsByImport.value[selectedImport.value.id] || null : null)
 const canApply = computed(() => (
+  detailsOpen.value && !detailLoading.value && !detailError.value && !applying.value &&
   ['ready', 'applied'].includes(selectedImport.value?.status) &&
-  selectedCandidate.value?.compatibility !== 'blocked' &&
-  !selectedJob.value
+  Boolean(selectedCandidate.value?.id) && selectedCandidate.value.id === applyPlan.candidateId &&
+  ['ready', 'needs_attention'].includes(selectedCandidate.value.compatibility) &&
+  (!newRoomOnly.value || applyPlan.mode === 'new') &&
+  !selectedJob.value && (applyPlan.mode !== 'replace' || replacementConfirmed.value)
 ))
+
+// Candidate identifiers are local to an archive. Room names can also be shared.
+watch([() => selectedImport.value?.id, () => selectedImport.value?.manifest?.analyzedAt,
+  selectedCandidateId, () => applyPlan.mode, () => applyPlan.targetRoomId,
+  () => selectedTargetRoom.value?.name, () => selectedTargetRoom.value?.directoryName], () => {
+  applyPlan.confirmation = ''
+}, { flush: 'sync' })
+
+watch(detailsOpen, open => {
+  if (!open) {
+    detailRequestSequence++
+    detailLoading.value = false
+    selectedImport.value = null
+    resetPlan()
+  }
+}, { flush: 'sync' })
+
+function resetPlan() {
+  selectedCandidateId.value = ''
+  Object.assign(applyPlan, defaultSaveImportPlan(null))
+}
 
 function sleep(milliseconds) {
   return new Promise(resolve => window.setTimeout(resolve, milliseconds))
@@ -677,7 +709,7 @@ function ensureCandidateSelection(item) {
   const selected = candidates.find(candidate => candidate.id === selectedCandidateId.value) || candidates[0]
   if (selected.id !== selectedCandidateId.value) {
     selectedCandidateId.value = selected.id
-    Object.assign(applyPlan, defaultSaveImportPlan(selected))
+    initializePlan(selected)
   }
 }
 
@@ -691,8 +723,8 @@ async function loadImports({ quiet = false } = {}) {
   try {
     const response = await saveImportsV2API.list()
     if (sequence !== importRequestSequence) return false
-    imports.value = response.items || []
-    if (selectedImport.value) {
+    imports.value = (response.items || []).filter(item => !props.preparedImport || item.id === props.preparedImport.import.id)
+    if (selectedImport.value && !detailLoading.value && !detailError.value) {
       const updated = imports.value.find(item => item.id === selectedImport.value.id)
       if (updated) {
         selectedImport.value = updated
@@ -709,16 +741,18 @@ async function loadImports({ quiet = false } = {}) {
   }
 }
 
-async function loadRooms() {
+async function loadRooms({ all = false } = {}) {
   const sequence = ++roomRequestSequence
   roomsLoadError.value = ''
   try {
-    const response = await roomsV2API.controlPlaneList()
+    const response = await (all ? roomsV2API.controlPlaneList({ all: true }) : roomsV2API.controlPlaneList())
     if (sequence !== roomRequestSequence) return false
     rooms.value = response.items || []
     return true
   } catch (error) {
     if (sequence !== roomRequestSequence) return false
+    rooms.value = []
+    applyPlan.targetRoomId = ''
     roomsLoadError.value = error.message || t('backups.imports.apply.roomsLoadFailed')
     return false
   }
@@ -766,8 +800,9 @@ async function refreshImport(importId, generation = lifecycleGeneration) {
   try {
     const item = await saveImportsV2API.get(importId)
     if (disposed || generation !== lifecycleGeneration) return null
+    if (item?.id !== importId) return null
     imports.value = imports.value.map(current => current.id === item.id ? item : current)
-    if (selectedImport.value?.id === item.id) {
+    if (selectedImport.value?.id === item.id && !detailLoading.value && !detailError.value) {
       selectedImport.value = item
       ensureCandidateSelection(item)
     }
@@ -781,7 +816,12 @@ async function refreshImport(importId, generation = lifecycleGeneration) {
 }
 
 async function trackJob(initialJob, importId, purpose, automationOptions = null) {
-  if (!initialJob?.id || jobsByImport.value[importId]?.id === initialJob.id) return
+  const expectedKind = 'save-import.' + purpose
+  if (!validBackupJob(initialJob, expectedKind, importId)) {
+    toast.warning(t('backupVault.unknownResult'))
+    return
+  }
+  if (jobsByImport.value[importId]) return
   const generation = lifecycleGeneration
   let job = initialJob
   let pollingFailure = null
@@ -791,7 +831,10 @@ async function trackJob(initialJob, importId, purpose, automationOptions = null)
     await sleep(1000)
     if (disposed || generation !== lifecycleGeneration) return
     try {
-      job = await jobsV2API.controlPlaneGet(job.id)
+      const next = await jobsV2API.controlPlaneGet(initialJob.id)
+      if (disposed || generation !== lifecycleGeneration) return
+      if (!validBackupJob(next, expectedKind, importId) || next.id !== initialJob.id) throw new Error(t('backupVault.unknownResult'))
+      job = next
       jobsByImport.value = { ...jobsByImport.value, [importId]: job }
     } catch (error) {
       pollingFailure = error
@@ -806,10 +849,13 @@ async function trackJob(initialJob, importId, purpose, automationOptions = null)
   const refreshedImport = await refreshImport(importId, generation)
   if (disposed || generation !== lifecycleGeneration) return
   if (pollingFailure) {
-    toast.error(t('backups.imports.feedback.jobStatusFailed', { error: localizedError(pollingFailure.code, pollingFailure.message) }))
+    const message = t('backups.imports.feedback.jobStatusFailed', { error: localizedError(pollingFailure.code, pollingFailure.message) })
+    if (selectedImport.value?.id === importId) detailError.value = message
+    toast.error(message)
     return
   }
   if (pollingTimedOut) {
+    if (selectedImport.value?.id === importId) detailError.value = t('backups.imports.feedback.jobStatusTimedOut')
     toast.warning(t('backups.imports.feedback.jobStatusTimedOut'))
     return
   }
@@ -817,14 +863,14 @@ async function trackJob(initialJob, importId, purpose, automationOptions = null)
     if (refreshedImport) toast.success(t(`backups.imports.feedback.${purpose === 'apply' ? 'applied' : 'analyzed'}`))
     else toast.warning(t('backups.imports.feedback.completedRefreshFailed'))
     if (purpose === 'apply') {
-      const roomsLoaded = await loadRooms()
+      // New imports are created on the panel host, even when the current
+      // machine filter is an Agent. Only configure the confirmed new room ID.
+      const roomsLoaded = await loadRooms({ all: Boolean(automationOptions) })
       if (disposed || generation !== lifecycleGeneration) return
       if (!roomsLoaded) toast.warning(t('backups.imports.feedback.roomsRefreshFailed'))
       if (automationOptions) {
-        const createdRoom = rooms.value.find(room =>
-          room.directoryName === automationOptions.directoryName || room.id === automationOptions.directoryName
-        )
-        const targetRoomId = createdRoom?.id || automationOptions.directoryName
+        const matches = roomsLoaded ? rooms.value.filter(room => room.directoryName === automationOptions.directoryName) : []
+        const targetRoomId = matches.length === 1 && matches[0].id
         if (targetRoomId) {
           const warnings = await applyNewRoomAutomationDefaults(targetRoomId, {
             automaticBackup: automationOptions.automaticBackup,
@@ -833,6 +879,8 @@ async function trackJob(initialJob, importId, purpose, automationOptions = null)
             translator: key => t(key)
           })
           warnings.forEach(warning => toast.warning(warning))
+        } else if (automationOptions.automaticBackup || automationOptions.automaticModUpdate || automationOptions.automaticGameUpdate) {
+          toast.warning(t('backupVault.automationSkipped'))
         }
       }
       emit('rooms-changed')
@@ -844,10 +892,16 @@ async function trackJob(initialJob, importId, purpose, automationOptions = null)
 }
 
 async function reanalyze(item) {
+  if (isImportBusy(item)) return
+  if (selectedImport.value?.id === item.id) resetPlan()
   const generation = lifecycleGeneration
   try {
     const job = await saveImportsV2API.analyze(item.id)
     if (disposed || generation !== lifecycleGeneration) return
+    if (!validBackupJob(job, 'save-import.analyze', item.id)) {
+      toast.warning(t('backupVault.unknownResult'))
+      return
+    }
     imports.value = imports.value.map(current => current.id === item.id ? { ...current, status: 'analyzing' } : current)
     toast.success(t('backups.imports.feedback.analysisStarted'))
     void trackJob(job, item.id, 'analyze')
@@ -859,6 +913,7 @@ async function reanalyze(item) {
 
 async function openDetails(item) {
   const sequence = ++detailRequestSequence
+  resetPlan()
   detailsOpen.value = true
   detailLoading.value = true
   detailError.value = ''
@@ -866,10 +921,11 @@ async function openDetails(item) {
   try {
     const value = await saveImportsV2API.get(item.id)
     if (sequence !== detailRequestSequence) return
+    if (value?.id !== item.id) throw new Error(t('backups.imports.details.loadFailed'))
     selectedImport.value = value
-    selectedCandidateId.value = ''
-    ensureCandidateSelection(selectedImport.value)
     await loadRooms()
+    if (sequence !== detailRequestSequence) return
+    ensureCandidateSelection(selectedImport.value)
   } catch (error) {
     if (sequence !== detailRequestSequence) return
     detailError.value = error.message || t('common.errors.unknown')
@@ -879,15 +935,27 @@ async function openDetails(item) {
   }
 }
 
+function initializePlan(candidate, mode = 'new') {
+  const plan = defaultSaveImportPlan(candidate, mode)
+  if ((newRoomOnly.value || props.preparedImport) && mode === 'new') {
+    plan.directoryName = unusedImportDirectory(plan.directoryName, rooms.value)
+    if (rooms.value.some(room => room.name === plan.roomName)) plan.roomName = t('backupVault.roomCopy', { name: plan.roomName })
+  }
+  Object.assign(applyPlan, plan)
+}
+
 function selectCandidate(candidateId) {
   const candidate = selectedImport.value?.manifest?.candidates?.find(item => item.id === candidateId) || null
-  Object.assign(applyPlan, defaultSaveImportPlan(candidate, applyPlan.mode))
+  initializePlan(candidate, applyPlan.mode)
 }
 
 function changeApplyMode(mode) {
-  if (props.createOnly && mode !== 'new') return
-  const defaults = defaultSaveImportPlan(selectedCandidate.value, mode)
-  Object.assign(applyPlan, defaults)
+  if (newRoomOnly.value && mode !== 'new') return
+  initializePlan(selectedCandidate.value, mode)
+}
+
+function confirmReplacement(confirmed) {
+  applyPlan.confirmation = confirmed === true ? selectedTargetRoom.value?.name || '' : ''
 }
 
 function normalizePlan() {
@@ -895,8 +963,12 @@ function normalizePlan() {
 }
 
 async function applyImport() {
-  if (props.createOnly && applyPlan.mode !== 'new') return
-  applyPlan.confirmation = applyPlan.mode === 'replace' ? selectedTargetRoom.value?.name || '' : ''
+  if (applying.value || !canApply.value) return
+  if (newRoomOnly.value && applyPlan.mode !== 'new') return
+  if (applyPlan.mode !== 'replace' && rooms.value.some(room => room.directoryName === applyPlan.directoryName.trim())) {
+    toast.warning(t('backupVault.directoryTaken'))
+    return
+  }
   const validation = validateSaveImportPlan(applyPlan, selectedCandidate.value, selectedTargetRoom.value)
   if (validation) {
     toast.warning(t(`backups.imports.apply.validation.${validation}`))
@@ -915,19 +987,33 @@ async function applyImport() {
   applying.value = true
   try {
     const payload = {
-      ...applyPlan,
+      candidateId: selectedCandidate.value.id,
+      mode: applyPlan.mode,
+      targetRoomId: applyPlan.targetRoomId,
+      confirmation: applyPlan.confirmation,
       directoryName: applyPlan.directoryName.trim(),
       roomName: applyPlan.roomName.trim(),
-      clusterToken: applyPlan.clusterToken.trim()
+      tokenPolicy: applyPlan.tokenPolicy,
+      clusterToken: applyPlan.tokenPolicy === 'provided' ? applyPlan.clusterToken.trim() : '',
+      networkPolicy: applyPlan.networkPolicy,
+      modPolicy: applyPlan.modPolicy,
+      allowPartial: applyPlan.allowPartial,
+      allowMissingToken: applyPlan.allowMissingToken
     }
+    applyPlan.confirmation = ''
     const job = await saveImportsV2API.apply(importId, payload)
     if (disposed || generation !== lifecycleGeneration) return
+    if (!validBackupJob(job, 'save-import.apply', importId)) {
+      if (selectedImport.value?.id === importId) detailError.value = t('backupVault.unknownResult')
+      toast.warning(t('backupVault.unknownResult'))
+      return
+    }
     imports.value = imports.value.map(item => item.id === importId ? { ...item, status: 'applying' } : item)
     if (selectedImport.value?.id === importId) {
       selectedImport.value = { ...selectedImport.value, status: 'applying' }
     }
     toast.success(t('backups.imports.feedback.applyStarted'))
-    void trackJob(job, importId, 'apply', automationOptions)
+    await trackJob(job, importId, 'apply', automationOptions)
   } catch (error) {
     if (disposed || generation !== lifecycleGeneration) return
     toast.error(t('backups.imports.feedback.applyFailed', { error: error.message || t('common.errors.unknown') }))
@@ -961,7 +1047,7 @@ async function deleteImport() {
   }
 }
 
-defineExpose({ busy: computed(() => uploading.value || applying.value || deleting.value || Object.keys(jobsByImport.value).length > 0) })
+defineExpose({ applying, busy: computed(() => uploading.value || applying.value || deleting.value || Object.keys(jobsByImport.value).length > 0) })
 
 function hasPendingImports() {
   return imports.value.some(item => ['uploaded', 'analyzing', 'applying'].includes(item.status))
@@ -999,8 +1085,18 @@ onMounted(() => {
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', handleVisibilityChange)
   }
-  void loadImports()
-  void loadRooms()
+  if (props.preparedImport) {
+    const { import: item, job } = props.preparedImport
+    imports.value = [item]
+    selectedImport.value = item
+    detailsOpen.value = true
+    void loadRooms().then(() => {
+      if (!disposed) void trackJob(job, item.id, 'analyze')
+    })
+  } else {
+    void loadImports()
+    void loadRooms()
+  }
   startRefreshTimer()
 })
 

@@ -11,6 +11,7 @@ import { luajitInstallerMessages } from './luajitInstallerMessages.js'
 import { agentMessages } from './agentMessages.js'
 import { announcementMessages } from './announcementMessages.js'
 import { backupMessages } from './backupMessages.js'
+import { backupVaultMessages } from './backupVaultMessages.js'
 import { capacityRiskMessages } from './capacityRiskMessages.js'
 import { commandMessages } from './commandMessages.js'
 import { distributedMessages } from './distributedMessages.js'
@@ -60,6 +61,7 @@ export const messages = {
     ...gameInstallationMessages['zh-CN'],
     ...announcementMessages['zh-CN'],
     ...backupMessages['zh-CN'],
+    ...backupVaultMessages['zh-CN'],
     ...capacityRiskMessages['zh-CN'],
     ...commandMessages['zh-CN'],
     ...distributedMessages['zh-CN'],
@@ -600,6 +602,7 @@ export const messages = {
     ...gameInstallationMessages['en-US'],
     ...announcementMessages['en-US'],
     ...backupMessages['en-US'],
+    ...backupVaultMessages['en-US'],
     ...capacityRiskMessages['en-US'],
     ...commandMessages['en-US'],
     ...distributedMessages['en-US'],
