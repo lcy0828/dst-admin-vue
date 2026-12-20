@@ -51,6 +51,12 @@
       </template>
 
       <div class="inventory-toolbar-actions">
+        <UiButton
+          v-if="selectedOption?.online" size="sm" :disabled="loading || updateBusy"
+          @click="openFiles()"
+        >
+          <Upload data-icon="inline-start" />{{ $t('mods.files.upload') }}
+        </UiButton>
         <Badge v-if="selectedOption" :variant="selectedOption.online ? 'success' : 'destructive'">
           {{ $t(selectedOption.online ? 'mods.runtimeInventory.machine.online' : 'mods.runtimeInventory.machine.offline') }}
         </Badge>
@@ -165,7 +171,7 @@
               <CardDescription>{{ $t('mods.runtimeInventory.table.description', { count: filteredItems.length }) }}</CardDescription>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent class="files-table">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -179,7 +185,7 @@
               </TableHeader>
               <TableBody>
                 <TableRow v-for="mod in filteredItems" :key="mod.id">
-                  <TableCell class="min-w-60 whitespace-normal">
+                  <TableCell class="inventory-identity-cell min-w-60 whitespace-normal">
                     <div class="mod-identity">
                       <div class="mod-preview">
                         <Package v-if="!mod.previewUrl || brokenImages.has(mod.id)" />
@@ -192,20 +198,20 @@
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell class="whitespace-normal">
+                  <TableCell class="whitespace-normal" :data-label="$t('mods.runtimeInventory.table.version')">
                     <div class="version-cell">
                       <strong>{{ versionLabel(mod) }}</strong>
                       <span v-if="mod.steamUpdatedAt">{{ $t('mods.runtimeInventory.table.localSteamAt', { time: formatDate(mod.steamUpdatedAt) }) }}</span>
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell :data-label="$t('mods.runtimeInventory.table.content')">
                     <div class="content-state-cell">
                       <Badge :variant="versionVariant(mod.versionStatus)">{{ versionStatusLabel(mod) }}</Badge>
                       <span v-if="contentReasonLabel(mod)">{{ contentReasonLabel(mod) }}</span>
                     </div>
                   </TableCell>
-                  <TableCell>{{ formatBytes(mod.installedSize) }}</TableCell>
-                  <TableCell class="inventory-room-cell whitespace-normal">
+                  <TableCell :data-label="$t('mods.runtimeInventory.table.size')">{{ formatBytes(mod.installedSize) }}</TableCell>
+                  <TableCell class="inventory-room-cell whitespace-normal" :data-label="$t('mods.runtimeInventory.table.rooms')">
                     <div v-if="roomGroups(mod).length" class="room-references">
                       <div v-for="room in roomGroups(mod).slice(0, 1)" :key="room.key" class="room-reference-summary">
                         <strong class="truncate" :title="room.name">{{ room.name }}</strong>
@@ -253,7 +259,13 @@
                       <RefreshCw v-else data-icon="inline-start" />
                       {{ $t(updateActionKey(mod)) }}
                     </UiButton>
-                    <span v-else class="text-muted-foreground text-xs">--</span>
+                    <UiButton
+                      class="ms-1" size="sm" variant="outline" :disabled="updateBusy"
+                      :aria-label="$t('mods.files.manageNamed', { name: mod.name || mod.id })"
+                      @click="openFiles(mod)"
+                    >
+                      <History data-icon="inline-start" />{{ $t('mods.files.manage') }}
+                    </UiButton>
                   </TableCell>
                 </TableRow>
               </TableBody>
@@ -278,6 +290,12 @@
         <EmptyDescription>{{ $t('mods.runtimeInventory.empty.noMachinesDescription') }}</EmptyDescription>
       </EmptyHeader>
     </Empty>
+
+    <ModFileVersionsDialog
+      v-if="fileScope && selectedOption?.key === fileScope.key && selectedOption.online"
+      :installation="selectedOption" :mod="fileScope.mod" :inventory="inventory.items"
+      @close="fileScope = null" @changed="loadInventory"
+    />
   </div>
 </template>
 
@@ -285,8 +303,9 @@
 import { isLocalMod } from '@/lib/modReference.mjs'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleAlert, Monitor, MonitorOff, Package, PackageOpen, RefreshCw, Search, TriangleAlert } from '@lucide/vue'
+import { CircleAlert, History, Monitor, MonitorOff, Package, PackageOpen, RefreshCw, Search, TriangleAlert, Upload } from '@lucide/vue'
 import { toast } from 'vue-sonner'
+import ModFileVersionsDialog from './ModFileVersionsDialog.vue'
 import { modApi } from '@/api'
 import { runtimeTargetsV2API } from '@/api/v2'
 import { waitForV2Job } from '@/api/v2ConfigurationAdapters'
@@ -315,6 +334,7 @@ const router = useRouter()
 const managementScope = ref(getManagementScope())
 const targets = ref({ items: [] })
 const selectedKey = ref('')
+const fileScope = ref(null)
 const inventory = ref(emptyRuntimeInventory())
 const inventoryLoaded = ref(false)
 const targetsLoading = ref(false)
@@ -358,6 +378,7 @@ onBeforeUnmount(() => {
 })
 
 watch(selectedKey, value => {
+  fileScope.value = null
   const selected = parseRuntimeInstallationKey(value)
   if (!selected) return
   router.replace({
@@ -429,6 +450,10 @@ function emptyRuntimeInventory() {
 
 async function refresh() {
   await loadTargets()
+}
+
+function openFiles(mod = null) {
+  if (selectedOption.value?.online && !updateBusy.value) fileScope.value = { key: selectedOption.value.key, mod }
 }
 
 function selectInstallation(value) {
@@ -756,6 +781,67 @@ function runtimeInventoryError(error) {
 
 .inventory-status-filter {
   flex: none;
+}
+
+.files-table {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.inventory-identity-cell {
+  max-width: 22rem;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 56rem) {
+  .files-table :deep(table),
+  .files-table :deep(tbody) {
+    display: block;
+  }
+
+  .files-table :deep(thead) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .files-table :deep(tbody tr) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  .files-table :deep(tbody td) {
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .files-table :deep(td[data-label])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+
+  .files-table .inventory-identity-cell,
+  .files-table .inventory-action-cell {
+    grid-column: 1 / -1;
+  }
+
+  .files-table .inventory-action-cell {
+    display: flex;
+    justify-content: end;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
 }
 
 .inventory-table-header {

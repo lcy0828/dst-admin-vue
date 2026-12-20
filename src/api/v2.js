@@ -751,6 +751,28 @@ export const modsV2API = {
   )
 }
 
+export const modHistoryV2API = {
+  list: roomId => managementAPI('listRoomModHistory', { path: { roomId } }),
+  save: (roomId, name) => managementAPI('saveRoomModPreset', { path: { roomId }, body: { name } }, { timeout: 65_000 }),
+  remove: entryId => managementAPI('deleteModPreset', { path: { entryId } }),
+  preview: (roomId, entryId, worldMapping) => managementAPI('previewRoomModRestore', {
+    path: { roomId, entryId }, body: { worldMapping }
+  }, { timeout: 65_000 }),
+  apply: (roomId, entryId, body) => managementAPI('applyRoomModRestore', {
+    path: { roomId, entryId }, body
+  }, { timeout: body.filePlanRevision ? 300_000 : 65_000 })
+}
+
+export const modFilesV2API = {
+  versions: path => managementAPI('listInstallationModVersions', { path }, { timeout: 65_000 }),
+  upload: (path, expectedRevision, file, onUploadProgress) => managementAPI('uploadInstallationMod', {
+    path, body: { expectedRevision, file }
+  }, { timeout: 300_000, onUploadProgress }),
+  restore: (path, expectedRevision, revision) => managementAPI('restoreInstallationModVersion', {
+    path, body: { expectedRevision, revision }
+  }, { timeout: 300_000 })
+}
+
 export const modPublicationsV2API = {
   replicas: roomId => client.get(
     `/rooms/${encode(roomId)}/mod-replicas`,

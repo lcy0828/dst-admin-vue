@@ -115,6 +115,7 @@
 <script setup>
 import RoomScopeSelect from '@/components/layout/RoomScopeSelect.vue'
 import { preferredRoomId } from '@/lib/pageScope.mjs'
+import { diagnosticWorlds } from '@/lib/modIsolation.mjs'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -150,10 +151,11 @@ const auditPanel = ref(null)
 const runtimeStatusPanel = ref(null)
 const selectedRoomWorlds = computed(() => {
   const room = rooms.value.find(item => String(item.id) === selectedRoomId.value)
-  return Array.isArray(room?.worlds) ? room.worlds : []
+  return diagnosticWorlds(room, overviewPanel.value?.overview)
 })
 const modWorldId = ref('')
-const diagnosticWorldId = computed(() => (selectedRoomWorlds.value.some(world => world.id === modWorldId.value) ? modWorldId.value : '') || selectedShard.value?.worldId ||
+const diagnosticWorldId = computed(() => (selectedRoomWorlds.value.some(world => world.id === modWorldId.value) ? modWorldId.value : '') ||
+  (selectedRoomWorlds.value.some(world => world.id === selectedShard.value?.worldId) ? selectedShard.value.worldId : '') ||
   (selectedRoomWorlds.value.some(world => world.id === route.query.worldId) ? String(route.query.worldId) : '') || selectedRoomWorlds.value[0]?.id || '')
 const selectedShardEndpoint = computed(() => runtimeEndpointLabel(
   { targets: selectedShard.value?.target ? [selectedShard.value.target] : [] },

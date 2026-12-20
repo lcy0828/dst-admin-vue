@@ -1,5 +1,28 @@
 export const modDiagnosticsMessages = {
   'zh-CN': { modDiagnostics: {
+    test: {
+      title: '用副本排查模组冲突', intro: '选一份完整备份，在面板所在机器新建离线房间。原房间继续运行，副本由你手动开关。模组程序仍共用，只测试可信的模组。',
+      backup: '选择房间备份', noBackup: '没有包含这个世界的可用备份，请先创建房间备份。', backups: '打开备份管理', reload: '刷新备份',
+      create: '创建离线副本', name: '模组测试', loading: '正在读取备份…', creating: '正在检查备份并创建副本…', saving: '正在保存副本的模组设置…',
+      start: '正在启动副本…', stop: '正在停止副本…', reading: '正在读取副本状态…',
+      safety: '启停会影响副本的全部世界，模组开关只改上面选中的世界。会尽量保留已知依赖。副本会额外占用内存，停用模组可能改变副本存档。',
+      round: '第 {count} 轮', phase: { baseline: '按备份原样测试', control: '停用这个世界的全部模组再试', first: '先试第一组', second: '再试另一组' },
+      enabled: '本轮启用 · {names}', disabled: '本轮停用 · {names}', none: '不启用模组',
+      apply: '保存本轮开关', startCopy: '启动测试副本', stopCopy: '停止测试副本', read: '刷新副本状态', logs: '查看副本分析与日志',
+      record: '这次遇到了原来那个错误吗？如果原因不同或无法判断，请再试一次。', stopFirst: '查看副本日志并复现问题，停止副本后记录结果。', repeated: '出现相同错误', absent: '未出现相同错误',
+      outcome: {
+        notRepeated: '按备份启动时没有复现。请核对备份时间、游戏版本和发生问题的条件。',
+        alsoWithout: '关闭该世界的全部模组后仍出现相同错误。请检查存档、游戏版本和其他世界的日志。',
+        combination: '两组分开测试都未复现。可能和组合或测试条件有关，建议一起复查这些模组：{names}。',
+        narrowed: '建议优先复查这组模组和它们的依赖：{names}。还需要核对日志和存档变化才能判断原因。'
+      },
+      cleanup: '进度只保留在当前页。结束后请停掉副本，在房间管理删除测试房间，并在存档导入中清理对应记录。',
+      unknown: '暂时无法确认结果，请先查看任务和房间状态。', failed: '任务未完成，请查看任务详情。只记录与原故障相同的问题。',
+      missingCopy: '无法确认副本身份、运行位置或离线设置。请到房间管理核对，勿操作原房间。',
+      changed: '副本的设置、模组或运行位置已变化，或无法完整读取。请先核对副本，再重新开始。', invalidBackup: '这份备份无法安全创建测试副本，请核对备份详情。',
+      checkState: '副本状态已变化，请刷新后再试。', noMods: '所选世界的备份没有启用模组，请检查备份时间和世界。',
+      filesMissing: '副本所在机器有模组文件缺失或无法核实。请查看副本分析。未自动安装或更新模组。'
+    },
     title: '游戏与模组分析', incomplete: '部分证据不可用', unknownCount: '启用模组数量未知', enabledCount: '启用 {count} 个模组', atLeast: '至少启用 {count} 个模组', description: '只读检查版本、模组与错误上下文，不修改配置或存档。',
     analyze: '重新分析', export: '导出报告', exportHint: '报告不包含存档或配置正文；日志已做常见敏感信息遮盖，分享前请检查内容。',
     failed: '分析暂不可用', loading: '正在检查模组和游戏日志…',
@@ -36,6 +59,29 @@ export const modDiagnosticsMessages = {
     }
   } },
   'en-US': { modDiagnostics: {
+    test: {
+      title: 'Check mod conflicts on a copy', intro: 'Create an offline room on the panel host from a complete backup. The original room stays untouched. Start and stop the copy manually. Mod files are shared, so only test trusted mods.',
+      backup: 'Choose room backup', noBackup: 'Create a room backup that includes this world first.', backups: 'Open backups', reload: 'Refresh backups',
+      create: 'Create offline copy', name: 'Mod test', loading: 'Reading backups…', creating: 'Checking the backup and creating a copy…', saving: 'Saving mod settings on the copy…',
+      start: 'Starting the copy…', stop: 'Stopping the copy…', reading: 'Reading the copy status…',
+      safety: 'Start and stop affect all worlds of the copy. Mod changes affect only the selected world. Known dependencies stay together where possible. The copy uses extra memory. Disabling mods may change its save.',
+      round: 'Test {count}', phase: { baseline: 'Start with the backup settings', control: 'Test without mods on this world', first: 'Test the first group', second: 'Test the other group' },
+      enabled: 'Enabled · {names}', disabled: 'Disabled · {names}', none: 'No mods enabled',
+      apply: 'Save these switches', startCopy: 'Start test copy', stopCopy: 'Stop test copy', read: 'Refresh copy status', logs: 'View copy report and logs',
+      record: 'Did the original issue recur? If the cause differs or is unclear, test again.', stopFirst: 'Check the logs and try to reproduce the problem. Stop the copy to record the result.', repeated: 'Same error', absent: 'No matching error',
+      outcome: {
+        notRepeated: 'The issue did not recur with the backup settings. Check backup time, game version and test conditions.',
+        alsoWithout: 'The issue recurred with mods disabled on this world. Check the save, game version and other world logs.',
+        combination: 'Neither group reproduced the issue separately. Check the test conditions and try these mods together again. {names}.',
+        narrowed: 'Review these mods and their dependencies first. {names}. Check the logs and save changes before attributing the error.'
+      },
+      cleanup: 'Progress lasts for this page only. Stop and remove the test copy in room management when done. Remove its import record in save imports.',
+      unknown: 'Outcome unknown. Check tasks and room status before continuing.', failed: 'Task incomplete. Check task details. Only record the original issue.',
+      missingCopy: 'Cannot verify the copy, its host or offline settings. Check room management and leave the original room unchanged.',
+      changed: 'Settings, mods or placement changed or could not be verified. Check the copy before starting over.', invalidBackup: 'Cannot safely create a test copy from this backup. Check backup details.',
+      checkState: 'The copy state changed. Refresh before retrying.', noMods: 'No mods enabled in this backup for the selected world. Check the backup and world.',
+      filesMissing: 'Some mod files on the copy host are missing or unverified. Check the copy report. No automatic installation or update was requested.'
+    },
     title: 'Game and mod analysis', incomplete: 'Some evidence is unavailable', unknownCount: 'Enabled mod count unknown', enabledCount: '{count} enabled mods', atLeast: 'At least {count} enabled mods', description: 'Read-only version, mod and error inspection. Configuration and saves are preserved.',
     analyze: 'Analyze again', export: 'Export report', exportHint: 'Saves and configuration contents are excluded. Common sensitive log values are masked; review before sharing.',
     failed: 'Analysis unavailable', loading: 'Reading mod observations and related logs from the Runtime…',

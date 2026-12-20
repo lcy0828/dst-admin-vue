@@ -4,6 +4,7 @@
       <div v-if="!embedded"><h1>{{ $t('mods.installed.title') }}</h1></div>
       <div class="header-actions">
         <UiButton size="sm" variant="outline" @click="refreshModList" :disabled="loading || !selectedRoomId"><RefreshCw data-icon="inline-start" />{{ $t('mods.actions.refresh') }}</UiButton>
+        <UiButton v-if="selectedRoomId && selectedRoomWorlds.length" size="sm" variant="outline" :disabled="loadingRooms" @click="historyVisible = true"><History data-icon="inline-start" />{{ $t('mods.history.title') }}</UiButton>
         <UiButton v-if="selectedRoomId && selectedRoomWorlds.length > 0" size="sm" variant="outline" :disabled="loading" @click="openModConfigFileEditor()"><FileCode2 data-icon="inline-start" />{{ $t('mods.actions.editConfigFile') }}</UiButton>
         <UiButton v-if="selectedRoomId" size="sm" variant="outline" @click="openModUpdateDialog"><SunMedium data-icon="inline-start" />{{ modUpdateButtonLabel }}</UiButton>
         <DropdownMenu v-if="selectedRoomId || availableRoomCopySources.length > 0">
@@ -433,6 +434,13 @@
       </DialogContent>
     </UiDialog>
 
+    <RoomModHistoryDialog
+      v-if="historyVisible && selectedRoomId"
+      :key="selectedRoomId" :room-id="selectedRoomId" :room-name="currentRoom?.name"
+      :worlds="selectedRoomWorlds" :mods="modsList"
+      @close="historyVisible = false" @applied="handleModConfigFileApplied"
+    />
+
     <ModOverridesEditorDialog
       v-model:open="configFileDialogVisible"
       :room-id="selectedRoomId"
@@ -446,11 +454,12 @@
 
 <script>
 import RoomScopeSelect from '@/components/layout/RoomScopeSelect.vue'
-import { ChevronDown, CirclePause, CirclePlay, Copy, Download, FileCode2, ImageIcon, Info, MoreHorizontal, Network, PackageOpen, Plus, RefreshCw, Search as SearchIcon, Server, Settings2, ShieldCheck, SunMedium, TriangleAlert } from '@lucide/vue';
+import { ChevronDown, CirclePause, CirclePlay, Copy, Download, FileCode2, History, ImageIcon, Info, MoreHorizontal, Network, PackageOpen, Plus, RefreshCw, Search as SearchIcon, Server, Settings2, ShieldCheck, SunMedium, TriangleAlert } from '@lucide/vue';
 import { toast } from 'vue-sonner';
 import ModConfigDialog from './ModConfigDialog.vue';
 import ModDetailsDialog from './ModDetailsDialog.vue';
 import ModOverridesEditorDialog from './ModOverridesEditorDialog.vue';
+import RoomModHistoryDialog from './RoomModHistoryDialog.vue';
 import RoomModPublicationPanel from '@/components/mods/RoomModPublicationPanel.vue';
 import { modApi } from '@/api';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -525,6 +534,7 @@ export default {
     FieldLegend,
     FieldSet,
     FileCode2,
+    History,
     ImageIcon,
     Info,
     InputGroup,
@@ -539,6 +549,7 @@ export default {
     Plus,
     RefreshCw,
     RoomModPublicationPanel,
+    RoomModHistoryDialog,
     SearchIcon,
     Server,
     Separator,
@@ -582,6 +593,7 @@ export default {
       selectedRoomWorlds: [],
       selectedWorldId: '',
       publicationDialogVisible: false,
+      historyVisible: false,
       modUpdateDialogVisible: false,
       modUpdateLoading: false,
       modUpdateSaving: false,
@@ -782,6 +794,7 @@ export default {
       this.configDialogVisible = false;
       this.configFileDialogVisible = false;
       this.publicationDialogVisible = false;
+      this.historyVisible = false;
       this.modUpdateDialogVisible = false;
       this.modUpdateOverview = null;
       this.expandedModIds = {};

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
 import ModCompatibilityReport from './ModCompatibilityReport.vue'
+import ModIsolationPanel from './ModIsolationPanel.vue'
 
 const props = defineProps({ roomId: { type: String, required: true }, worldId: { type: String, required: true } })
 const { t } = useI18n()
@@ -47,6 +48,7 @@ defineExpose({ load })
       </CardAction>
     </CardHeader>
     <CardContent class="flex min-w-0 flex-col gap-3">
+      <ModIsolationPanel :key="roomId + ':' + worldId" :room-id="roomId" :world-id="worldId" :report="report" />
       <p v-if="loading" role="status" class="text-sm text-muted-foreground">{{ t('modDiagnostics.loading') }}</p>
       <Alert v-else-if="error" variant="destructive"><AlertTitle>{{ t('modDiagnostics.failed') }}</AlertTitle><AlertDescription>{{ error }}</AlertDescription></Alert>
       <ModCompatibilityReport v-else-if="report" :report="report" />

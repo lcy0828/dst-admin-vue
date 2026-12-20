@@ -347,5 +347,5 @@ onBeforeUnmount(() => {
   if (refreshTimer) window.clearTimeout(refreshTimer)
 })
 
-defineExpose({ loadOverview })
+defineExpose({ loadOverview, overview })
 </script>
