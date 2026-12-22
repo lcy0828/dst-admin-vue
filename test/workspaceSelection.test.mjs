@@ -4,6 +4,7 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { babelParse, parse } from '@vue/compiler-sfc'
 import { baseParse } from '@vue/compiler-dom'
+import { matchesCheckedWorld, readinessRoute } from '../src/lib/roomReadiness.mjs'
 import { selectWorkspaceRoom } from '../src/lib/fleetOverview.mjs'
 import { managementScopeTargetId } from '../src/lib/managementScope.mjs'
 import { readRoomView, readWorkspaceSelection, rememberWorkspaceView } from '../src/lib/workspacePreferences.mjs'
@@ -11,7 +12,7 @@ import { readRoomView, readWorkspaceSelection, rememberWorkspaceView } from '../
 const source = parse(readFileSync(new URL('../src/views/servers/ServerWorkspace.vue', import.meta.url), 'utf8')).descriptor.script.content
 const component = babelParse(source, { sourceType: 'module' }).program.body
   .find(node => node.type === 'ExportDefaultDeclaration').declaration
-const names = new Set(['resolveSelection', 'restoreRoomView', 'rememberRoomView', 'handleManagementScopeChange', 'syncRouteContext', 'handleRoomChange', 'refreshWorkspace'])
+const names = new Set(['validateCheckedSelection', 'resolveSelection', 'restoreRoomView', 'rememberRoomView', 'handleManagementScopeChange', 'syncRouteContext', 'handleRoomChange', 'refreshWorkspace'])
 const methodsSource = component.properties.find(node => node.key.name === 'methods').value.properties
   .filter(node => names.has(node.key.name)).map(node => source.slice(node.start, node.end)).join(',\n')
 const routeWatcher = component.properties.find(node => node.key.name === 'watch').value.properties
@@ -48,7 +49,7 @@ function fixture() {
   const calls = []
   const reads = []
   const methods = runInNewContext(`({ ${methodsSource}, ${source.slice(routeWatcher.start, routeWatcher.end)} })`, {
-    selectWorkspaceRoom, managementScopeTargetId, readRoomView, readWorkspaceSelection, rememberWorkspaceView,
+    matchesCheckedWorld, selectWorkspaceRoom, managementScopeTargetId, readRoomView, readWorkspaceSelection, rememberWorkspaceView,
     document: { visibilityState: 'visible' },
     roomApi: { getScopedRuntimeOverview: targetId => new Promise(resolve => reads.push({ targetId, resolve })) }
   })
@@ -173,4 +174,49 @@ test('an unavailable explicit room falls back to the remembered valid room', () 
   state.resolveSelection()
   assert.equal(state.selectedRoomId, 'stopped')
   assert.equal(state.activeOperation, 'chat')
+})
+
+test('checked links select the exact room, world and installation when changing hosts', async () => {
+  const { state, reads, running, stopped } = fixture()
+  const targetId = 'agent:two'
+  const source = { action: 'runtime', worldId: 'caves', targetId, installationId: 'secondary' }
+  const placement = { appliedTargetId: targetId, appliedInstallationId: 'secondary' }
+  running.worlds[1].placement = placement
+  state.$route = readinessRoute('running', source)
+  state.handleManagementScopeChange({ detail: { kind: 'target', targetId } })
+  assert.equal(reads[0].targetId, targetId)
+  reads[0].resolve({ data: { rooms: [stopped, running] } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(state.selectedRoomId, running.id)
+  assert.equal(state.selectedWorldId, 'caves')
+  running.worlds[1].placement = { ...placement, appliedInstallationId: 'replacement' }
+  state.resolveSelection()
+  assert.equal(state.selectedRoomId, '')
+  assert.equal(state.selectedWorldId, '')
+  assert.equal(state.loadError.key, 'roomReadiness.errors.moved')
+  running.worlds[1].placement = placement
+  state.resolveSelection()
+  assert.equal(state.selectedWorldId, 'caves')
+  assert.equal(state.loadError, null)
+})
+
+test('checked links never reuse another room when the host, room, world or placement is missing', () => {
+  const { state, running, calls } = fixture()
+  running.worlds[0].placement = { appliedTargetId: 'local', appliedInstallationId: 'default' }
+  const route = readinessRoute('running', { action: 'runtime', worldId: 'master', targetId: 'local', installationId: 'default' })
+  for (const patch of [{ roomId: 'missing' }, { worldId: 'missing' }, { targetId: 'agent:missing' }, { installationId: 'missing' }]) {
+    state.$route = { ...route, query: { ...route.query, ...patch } }
+    state.resolveSelection()
+    assert.equal(state.selectedRoomId, '')
+    assert.equal(state.selectedWorldId, '')
+    assert.equal(state.loadError.key, 'roomReadiness.errors.moved')
+    assert.equal(calls.length, 0)
+  }
+  state.$route = route
+  state['$route.query'](route.query)
+  assert.equal(state.selectedRoomId, 'running')
+  assert.equal(state.selectedWorldId, 'master')
+  state['$route.query']({ ...route.query, worldId: 'missing' })
+  assert.equal(state.selectedRoomId, '')
+  assert.equal(state.selectedWorldId, '')
 })

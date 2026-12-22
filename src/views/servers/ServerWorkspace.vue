@@ -10,6 +10,7 @@
           <Badge v-if="selectedRoom" :variant="roomStatusVariant">
             {{ roomStatusLabel }}
           </Badge>
+          <RoomReadinessActions v-if="selectedRoom && selectedRoomId" :room-id="selectedRoomId" :room-name="selectedRoom.name" invite />
         </div>
         <div v-if="selectedRoom" class="workspace-overview">
           <span class="workspace-room-summary">{{ $t('servers.workspace.roomSummary', { name: selectedRoom.name, count: worlds.length }) }}</span>
@@ -1116,6 +1117,8 @@ import PlayerVitalQuickControl from '@/components/players/PlayerVitalQuickContro
 import CommandRunResult from '@/components/game-tools/CommandRunResult.vue'
 import RoomTopologyDialog from '@/components/rooms/RoomTopologyDialog.vue'
 import RoomRuntimeProtection from '@/components/rooms/RoomRuntimeProtection.vue'
+import RoomReadinessActions from '@/components/rooms/RoomReadinessActions.vue'
+import { matchesCheckedWorld } from '@/lib/roomReadiness.mjs'
 import RoomBackupCoverage from '@/components/rooms/RoomBackupCoverage.vue'
 import RoomModOverview from '@/components/mods/RoomModOverview.vue'
 import { commandApi, playerApi, roomApi } from '@/api'
@@ -1289,6 +1292,7 @@ export default {
     RoomTopologyDialog,
     RoomRuntimeProtection,
     RoomBackupCoverage,
+    RoomReadinessActions,
     RoomModOverview,
     Play,
     Popover,
@@ -1632,6 +1636,13 @@ export default {
     },
     playerDisplayLimit() { this.rememberRoomView() },
     '$route.query'(query) {
+      if (query.roomCheck === '1' && query.installationId) {
+        if (this.$route.path !== '/dashboard' || this.loading && !this.rooms.length) return
+        if (!this.validateCheckedSelection(query)) {
+          this.clearRoomContext()
+          return
+        }
+      }
       if (query.targetId != null && query.targetId !== managementScopeTargetId(this.managementScope)) return
       if (query.roomId && query.roomId !== this.selectedRoomId) {
         if (!this.rooms.some(room => room.id === query.roomId)) return
@@ -1858,14 +1869,29 @@ export default {
         }
       }
     },
+    validateCheckedSelection(query) {
+      if (matchesCheckedWorld(this.rooms, query, managementScopeTargetId(this.managementScope))) {
+        if (this.loadError?.key === 'roomReadiness.errors.moved') this.loadError = null
+        return true
+      }
+      this.selectedRoomId = ''
+      this.selectedWorldId = ''
+      this.loadError = { key: 'roomReadiness.errors.moved' }
+      return false
+    },
     resolveSelection() {
+      const { query } = this.$route
+      const checked = query.roomCheck === '1' && query.installationId
+      if (checked && !this.validateCheckedSelection(query)) return
       const roomId = this.rooms.some(room => room.id === this.selectedRoomId)
         ? this.selectedRoomId : readWorkspaceSelection(managementScopeTargetId(this.managementScope)).roomId
-      const room = selectWorkspaceRoom(this.rooms, roomId, this.preferRunningRoom)
+      const room = checked ? this.rooms.find(room => room.id === query.roomId)
+        : selectWorkspaceRoom(this.rooms, roomId, this.preferRunningRoom)
       this.preferRunningRoom = false
       const changed = room?.id !== this.selectedRoomId
       this.selectedRoomId = room?.id || ''
       if (changed) this.restoreRoomView()
+      if (checked) this.selectedWorldId = query.worldId
 
       const worlds = room?.worlds || []
       if (room && room.id === this.selectedRoomId && Array.isArray(this.worldStateSnapshots)) {
@@ -1906,6 +1932,7 @@ export default {
       this.playerDisplayLimit = CONTEXT_PLAYER_LIMIT
     },
     async handleRoomChange() {
+      if (this.loadError?.key === 'roomReadiness.errors.moved') this.loadError = null
       this.playerReadSequence += 1
       this.playerStatsLoading = false
       this.playerInitialCollectionKey = ''
@@ -2413,10 +2440,11 @@ export default {
       const targetId = managementScopeTargetId(this.managementScope)
       if (this.$route.query.roomId === roomId && this.$route.query.worldId === worldId &&
           this.$route.query.targetId === targetId) return
-      this.$router.replace({
-        path: this.$route.path,
-        query: { ...this.$route.query, roomId, worldId, targetId }
-      }).catch(() => {})
+      const route = { path: this.$route.path, query: { ...this.$route.query, roomId, worldId, targetId } }
+      // An explicit selection leaves the checked world. Keep only the
+      // wizard return context, never apply the old installation to a new one.
+      if (route.query.roomCheck === '1') delete route.query.installationId
+      this.$router.replace(route).catch(() => {})
     },
     isWorldActionPending(worldId, roomId = this.selectedRoomId) {
       return this.pendingWorldActions.some(pending => pending.roomId === roomId && pending.worldId === worldId)
@@ -3480,7 +3508,8 @@ export default {
 }
 
 .workspace-title-row {
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .workspace-title {

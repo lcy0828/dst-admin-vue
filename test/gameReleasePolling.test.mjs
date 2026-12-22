@@ -206,3 +206,26 @@ test('ending maintenance is unavailable when installation write is incomplete', 
     assert.equal(writes, 0)
   } finally { view.unmount() }
 })
+
+test('checked game update links use the selected installation only and reject a missing or changed host', async () => {
+  const query = { roomCheck: '1', targetId: 'agent:two', installationId: 'second' }
+  const view = mount({ items: [], query })
+  try {
+    await settle()
+    assert.equal(view.state.wrongHost.value, true)
+    assert.equal(view.state.canPreview.value, false)
+    view.state.handleManagementScopeChange({ detail: { kind: 'target', targetId: 'agent:two' } })
+    assert.equal(view.state.wrongHost.value, false)
+    const request = view.state.releaseRequest()
+    assert.deepEqual(request.installations, [{ targetId: 'agent:two', installationId: 'second' }])
+    assert.equal('targetIds' in request, false)
+    view.state.overview.installations = [
+      { targetId: 'agent:two', installationId: 'default', branch: 'public', installed: true, gameVersion: '700' },
+      { targetId: 'agent:two', installationId: 'second', branch: 'public', installed: true, gameVersion: '701' }
+    ]
+    assert.equal(view.state.availability.value, 'current')
+    view.state.handleManagementScopeChange({ detail: { kind: 'target', targetId: 'local' } })
+    assert.equal(view.state.wrongHost.value, true)
+    assert.equal(view.state.canPreview.value, false)
+  } finally { view.unmount() }
+})

@@ -13,7 +13,7 @@ import { backupCoverageState, unusedImportDirectory, usableBackupSet, vaultAgent
 
 let server, api, vault, messages, Panel, Coverage, Imports, Catalog, Editor
 before(async () => {
-  server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' })
+  server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom' })
   api = await server.ssrLoadModule('/src/api/v2.js')
   messages = (await server.ssrLoadModule('/src/i18n/messages.js')).messages
   vault = api.backupVaultV2API
@@ -312,7 +312,8 @@ test('post-import automation requires the exact room directory across machine fi
   t.mock.method(api.roomsV2API, 'controlPlaneList', async opts => ({ items: opts?.all && accessible ? [other, room] : [other] }))
   t.mock.method(api.saveImportsV2API, 'get', async () => item)
   const schedules = t.mock.method(api.backupsV2API, 'schedules', async () => ({ items: [{}] }))
-  const state = mount(t, Imports, { preparedImport: receipt })
+  const imported = []
+  const state = mount(t, Imports, { preparedImport: receipt, onImported: target => imported.push(target) })
   await settle()
   const deploy = () => state.trackJob({ ...receipt.job, id: 'apply', kind: 'save-import.apply' }, item.id, 'apply', {
     automaticBackup: true, directoryName: room.directoryName
@@ -320,9 +321,25 @@ test('post-import automation requires the exact room directory across machine fi
   await deploy()
   assert.equal(schedules.mock.callCount(), 1)
   assert.equal(schedules.mock.calls[0].arguments[0], room.id)
+  assert.deepEqual(imported, [{ id: room.id, name: room.name }])
   accessible = false
   await deploy()
   assert.equal(schedules.mock.callCount(), 1)
+  assert.equal(imported.length, 1)
+})
+
+test('the post-import room check follows only the confirmed replacement target', async t => {
+  const imported = []
+  const item = { ...receipt.import, status: 'applied' }
+  const other = { id: 'other', name: 'Second' }
+  t.mock.method(api.roomsV2API, 'controlPlaneList', async () => ({ items: [room, other] }))
+  t.mock.method(api.saveImportsV2API, 'get', async () => item)
+  const state = mount(t, Imports, { preparedImport: receipt, onImported: target => imported.push(target) })
+  await settle()
+  const deploy = id => state.trackJob({ ...receipt.job, id: 'apply', kind: 'save-import.apply' }, item.id, 'apply', null, id)
+  await deploy(other.id)
+  await deploy('no-longer-visible')
+  assert.deepEqual(imported, [other])
 })
 
 test('vault sessions reopen with new-room restrictions, distinct paths and explicit replacement confirmation', async t => {

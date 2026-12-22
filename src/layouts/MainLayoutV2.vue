@@ -107,7 +107,9 @@ async function refreshManagementScope(event) {
   const targetId = managementScopeTargetId(event?.detail)
   if (targetId === selectedScopeTargetId) return
   selectedScopeTargetId = targetId
-  if (route.path === '/dashboard') return
+  // A check link carries an exact installation. Keep it intact even if
+  // discovery later removes that host and resets the global machine filter.
+  if (route.path === '/dashboard' || (route.path === '/servers/releases' && route.query.roomCheck === '1')) return
   const previousPath = route.fullPath
   await router.replace({ query: queryAfterMachineChange(route, targetId) })
   if (['/mods', '/worlds/settings'].includes(route.path) || route.fullPath === previousPath) managementScopeRevision.value += 1

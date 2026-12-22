@@ -14,6 +14,13 @@
 
       </div>
       <div class="header-actions">
+        <RoomReadinessActions
+          v-if="isEdit && roomId && !setupMode"
+          :room-id="roomId"
+          :room-name="form.cluster_name"
+          :disabled="loading || saving || unsavedChanges"
+          @navigate="openReadinessTab"
+        />
         <UiButton variant="outline" @click="goBack"><ArrowLeft data-icon="inline-start" />{{ $t('rooms.settings.back') }}</UiButton>
         <UiButton v-if="availableCopyRooms.length > 0" variant="outline" :disabled="configurationReadOnly" @click="openSettingsCopyDialog"><Copy data-icon="inline-start" />{{ $t('rooms.copy.action') }}</UiButton>
         <UiButton @click="saveSettings" :disabled="saveDisabled">
@@ -361,6 +368,7 @@ import {
 } from '@/lib/roomSettingsValidation.mjs';
 import SpecialLists from './SpecialLists.vue';
 import ServerToken from './ServerToken.vue';
+import RoomReadinessActions from '@/components/rooms/RoomReadinessActions.vue';
 import RoomPlacementCard from '@/components/rooms/RoomPlacementCard.vue';
 
 const SETTINGS_SECTIONS = [
@@ -430,6 +438,7 @@ export default {
   emits: ['saved', 'cancel'],
   components: {
     RoomMaintenancePanel,
+    RoomReadinessActions,
     RoomScopeSelect,
     Alert,
     AlertAction,
@@ -661,7 +670,8 @@ export default {
     if (roomId) {
       this.isEdit = true;
       this.roomId = roomId;
-      if (requestedTab === 'auto-update' || requestedTab === 'maintenance') this.activeTab = 'maintenance';
+      if (['network', 'shard', 'steam'].includes(requestedTab)) this.openReadinessTab(this.$route);
+      else if (requestedTab === 'auto-update' || requestedTab === 'maintenance') this.activeTab = 'maintenance';
       else if (requestedTab === 'token') this.activeTab = 'token';
       else if (requestedTab === 'special-lists') this.activeTab = 'special-lists';
       this.loadRoomSettings(roomId);
@@ -688,6 +698,11 @@ export default {
     window.removeEventListener('beforeunload', this.handleBeforeUnload);
   },
   methods: {
+    openReadinessTab({ path, query }) {
+      if (path !== '/rooms/settings' || query.id !== this.roomId) return;
+      if (['network', 'shard', 'steam'].includes(query.tab)) this.moreSettings = true;
+      this.activeTab = query.tab || (this.moreSettings ? 'gameplay' : 'basic');
+    },
     async confirmMachineScopeChange() {
       if (this.saving) return false;
       if (!(await this.confirmLeaveRoomSettings())) return false;
@@ -1272,7 +1287,8 @@ export default {
 }
 
 .header-actions {
-  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 

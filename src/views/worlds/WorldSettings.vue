@@ -623,6 +623,7 @@ export default {
     this.roomId = roomId || id || null;
     this.roomName = roomName || '';
     this.initialWorldId = String(worldId || '');
+    if (this.$route.query.section === 'server-ini') this.worldSectionTab = 'server-ini';
     this.initializePage();
     
     // 添加防抖的全局点击事件处理

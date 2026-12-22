@@ -26,6 +26,7 @@ import { installationMaintenanceReady, installationMaintenanceRequest, installat
 
 const props = defineProps({
   targetId: { type: String, default: '' },
+  installationId: { type: String, default: '' },
   maintenanceMenu: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false }
 })
@@ -76,7 +77,11 @@ async function load(current = generation) {
   loading.value = true; error.value = ''
   try {
     const values = await gameInstallationsV2API.list(selectedTarget())
-    if (alive && current === generation) items.value = values || []
+    if (alive && current === generation) {
+      items.value = props.installationId
+        ? (values || []).filter(item => item.targetId === props.targetId && item.installationId === props.installationId)
+        : values || []
+    }
   } catch (e) { if (alive && current === generation) error.value = e.message }
   finally { if (alive && current === generation) loading.value = false }
 }
@@ -157,7 +162,7 @@ async function resetScope() {
   try { const id = sessionStorage.getItem(key()); if (id) { job.value = { id, status: 'pending' }; poll(id, current) } } catch { /* optional */ }
 }
 function handleScopeChange() { if (!props.targetId) resetScope() }
-watch(() => props.targetId, resetScope)
+watch([() => props.targetId, () => props.installationId], resetScope)
 onMounted(() => { window.addEventListener(MANAGEMENT_SCOPE_CHANGED_EVENT, handleScopeChange); resetScope() })
 onBeforeUnmount(() => { alive = false; generation += 1; preflightSequence += 1; clearTimeout(timer); window.removeEventListener(MANAGEMENT_SCOPE_CHANGED_EVENT, handleScopeChange) })
 defineExpose({ refresh })
@@ -172,11 +177,11 @@ defineExpose({ refresh })
     </CardHeader>
     <CardContent class="flex flex-1 flex-col gap-3 pt-0 group-data-[size=sm]/card:pt-0">
       <p v-if="loading && !items.length" role="status" class="flex items-center gap-2 text-sm text-muted-foreground"><Spinner />{{ t('gameInstallation.loading') }}</p>
-      <p v-else-if="!items.length" class="text-sm text-muted-foreground">{{ t('gameInstallation.empty') }}</p>
+      <p v-else-if="!items.length" class="text-sm text-muted-foreground">{{ t(installationId ? 'roomReadiness.errors.installationMissing' : 'gameInstallation.empty') }}</p>
       <section v-for="item in items" :key="`${item.targetId}/${item.installationId}`" class="flex min-w-0 flex-1 flex-col gap-3 border-b pb-4 last:border-0 last:pb-0">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex min-w-0 flex-col gap-1">
-            <span class="text-xs text-muted-foreground">{{ t('gameInstallation.currentVersion') }}<template v-if="items.length > 1"> · {{ item.targetName }} / {{ item.installationId }}</template></span>
+            <span class="text-xs text-muted-foreground">{{ t('gameInstallation.currentVersion') }}<template v-if="items.length > 1 || (installationId && installationId !== 'default')"> · {{ item.targetName }} / {{ item.installationId }}</template></span>
             <strong class="text-2xl font-semibold tabular-nums">{{ item.gameVersion || '—' }}</strong>
           </div>
           <Badge :variant="item.error ? 'destructive' : !item.online ? 'outline' : item.installed ? 'success' : 'secondary'">{{ t(`gameInstallation.${state(item)}`) }}</Badge>

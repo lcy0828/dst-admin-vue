@@ -1,5 +1,7 @@
 <script setup>
 import { useGameUpdate } from '@/composables/useGameUpdate'
+import { checkPlacement } from '@/lib/roomReadiness.mjs'
+import { gameUpdateAvailability } from '@/lib/gameUpdateController.mjs'
 import GameReleaseProgress from '@/components/runtime/GameReleaseProgress.vue'
 import GameInstallationManager from '@/components/GameInstallationManager.vue'
 import LuaJITInstaller from '@/components/LuaJITInstaller.vue'
@@ -99,7 +101,16 @@ let pollReadFailures = 0
 let pollConfirmationMisses = 0
 let disposed = false
 
+const checkedPlacement = computed(() => route.query.roomCheck === '1' ? checkPlacement(route.query) : null)
+const wrongHost = computed(() => route.query.roomCheck === '1' && (!checkedPlacement.value ||
+  managementScope.value.kind !== MANAGEMENT_SCOPE_TARGET || managementScope.value.targetId !== checkedPlacement.value.targetId))
 const scopeLabel = computed(() => managementScope.value.targetName || t('app.remote.allTargets'))
+const availability = computed(() => {
+  const selected = checkedPlacement.value
+  if (!selected) return update.availability.value
+  const versions = overview.installations.filter(item => item.targetId === selected.targetId && item.installationId === selected.installationId)
+  return gameUpdateAvailability(versions, overview.report?.officialRelease)
+})
 const scopedRoomAutoUpdates = computed(() => {
   if (managementScope.value.kind !== MANAGEMENT_SCOPE_TARGET) return roomAutoUpdates.value
   return roomAutoUpdates.value.filter(entry =>
@@ -145,8 +156,8 @@ const canRetrySelectedRelease = computed(() => {
 })
 const latestOfficialVersionLabel = computed(() => overview.report?.officialRelease?.version || '--')
 const officialReleaseId = computed(() => overview.report?.officialRelease?.releaseId || '')
-const planStateKey = computed(() => update.active.value ? 'existing' : update.availability.value)
-const canPreview = computed(() => !overview.submitting && !activeJobRunning.value && Number(policy.timeoutSeconds) >= 30 && Number(policy.timeoutSeconds) <= 900)
+const planStateKey = computed(() => update.active.value ? 'existing' : availability.value)
+const canPreview = computed(() => !wrongHost.value && !overview.submitting && !activeJobRunning.value && Number(policy.timeoutSeconds) >= 30 && Number(policy.timeoutSeconds) <= 900)
 const activeJobRunning = computed(() => Boolean(activeJob.value && (
   !gameReleaseJobIsTerminal(activeJob.value) || trackedRelease.value && !gameReleaseIsTerminal(trackedRelease.value)
 )))
@@ -193,7 +204,7 @@ function releaseRequest() {
   const requested = desiredVersion.value.trim()
   return {
     ...(requested ? { desiredVersion: requested } : {}),
-    ...managementScopeRequest(managementScope.value),
+    ...(checkedPlacement.value ? { installations: [checkedPlacement.value] } : managementScopeRequest(managementScope.value)),
     policy: {
       cleanCache: policy.cleanCache,
       restartRunning: policy.restartRunning,
@@ -581,7 +592,13 @@ async function pollActivity(jobId, releaseId = '', generation = pollGeneration) 
 </script>
 
 <template>
-  <div class="game-releases-page flex min-w-0 flex-col gap-4">
+  <Alert v-if="wrongHost" variant="destructive">
+    <CircleAlert />
+    <AlertTitle>{{ t('gameReleases.title') }}</AlertTitle>
+    <AlertDescription>{{ t('roomReadiness.errors.installationMissing') }}</AlertDescription>
+    <UiButton variant="outline" @click="router.replace('/servers/releases')">{{ t('roomReadiness.currentHost') }}</UiButton>
+  </Alert>
+  <div v-else class="game-releases-page flex min-w-0 flex-col gap-4">
     <header class="min-w-0">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
@@ -608,7 +625,7 @@ async function pollActivity(jobId, releaseId = '', generation = pollGeneration) 
 
     <div class="game-installation-grid grid min-w-0 items-start gap-4 xl:grid-cols-3">
       <div class="min-w-0 xl:col-span-2">
-        <GameInstallationManager ref="installationsRef" maintenance-menu :disabled="activeJobRunning || overview.submitting" @changed="handleInstallationChanged">
+        <GameInstallationManager ref="installationsRef" :target-id="checkedPlacement?.targetId" :installation-id="checkedPlacement?.installationId" maintenance-menu :disabled="activeJobRunning || overview.submitting" @changed="handleInstallationChanged">
           <template #footer="{ items, busy }">
             <CardFooter v-if="items.some(item => item.installed)" class="min-w-0 flex-col items-stretch gap-3">
               <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3">
@@ -630,7 +647,7 @@ async function pollActivity(jobId, releaseId = '', generation = pollGeneration) 
               <div class="flex min-w-0 flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-col gap-1" role="status" aria-live="polite">
                   <div class="flex flex-wrap items-center gap-2">
-                    <Badge :variant="update.availability.value === 'available' ? 'default' : 'secondary'">{{ t(`gameReleases.workflow.availability.${planStateKey}`) }}</Badge>
+                    <Badge :variant="availability === 'available' ? 'default' : 'secondary'">{{ t(`gameReleases.workflow.availability.${planStateKey}`) }}</Badge>
                     <span v-if="overview.loading" class="flex items-center gap-1 text-xs text-muted-foreground"><Spinner />{{ t('gameReleases.actions.checking') }}</span>
                   </div>
                   <span class="text-xs text-muted-foreground">{{ t('gameReleases.simple.latestOfficialVersion') }}: {{ latestOfficialVersionLabel }}<template v-if="officialReleaseId"> · R{{ officialReleaseId }}</template></span>

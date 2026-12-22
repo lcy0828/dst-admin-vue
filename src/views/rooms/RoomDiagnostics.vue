@@ -1,8 +1,14 @@
 <template>
   <div class="flex min-w-0 flex-col gap-5">
     <header class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-      <div class="min-w-0">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
         <h1 class="text-2xl font-semibold tracking-normal">{{ t('distributed.diagnostics.title') }}</h1>
+        <RoomReadinessActions
+          v-if="selectedRoomId"
+          :room-id="selectedRoomId"
+          :room-name="selectedRoom?.name"
+          @navigate="openReadinessSection"
+        />
       </div>
       <div class="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
         <UiButton variant="outline" :disabled="!selectedRoomId" @click="router.push({ path: '/ai', query: { roomId: selectedRoomId } })">{{ t('ai.diagnose') }}</UiButton>
@@ -82,7 +88,13 @@
           </TabsTrigger>
         </TabsList>
         <TabsContent value="logs" class="pt-3">
-          <RoomLogOverviewPanel v-if="activeSection === 'logs'" ref="logPanel" :room-id="selectedRoomId" embedded />
+          <RoomLogOverviewPanel
+            v-if="activeSection === 'logs'"
+            ref="logPanel"
+            :room-id="selectedRoomId"
+            :focus-world-id="logWorldId"
+            embedded
+          />
         </TabsContent>
         <TabsContent value="events" class="pt-3">
           <RuntimeAuditPanel
@@ -113,6 +125,7 @@
 </template>
 
 <script setup>
+import RoomReadinessActions from '@/components/rooms/RoomReadinessActions.vue'
 import RoomScopeSelect from '@/components/layout/RoomScopeSelect.vue'
 import { preferredRoomId } from '@/lib/pageScope.mjs'
 import { diagnosticWorlds } from '@/lib/modIsolation.mjs'
@@ -149,10 +162,10 @@ const overviewPanel = ref(null)
 const logPanel = ref(null)
 const auditPanel = ref(null)
 const runtimeStatusPanel = ref(null)
-const selectedRoomWorlds = computed(() => {
-  const room = rooms.value.find(item => String(item.id) === selectedRoomId.value)
-  return diagnosticWorlds(room, overviewPanel.value?.overview)
-})
+const selectedRoom = computed(() => rooms.value.find(item => String(item.id) === selectedRoomId.value))
+const selectedRoomWorlds = computed(() => diagnosticWorlds(selectedRoom.value, overviewPanel.value?.overview))
+const logWorldId = computed(() => route.query.diagnostic === 'logs' && typeof route.query.worldId === 'string'
+  ? route.query.worldId : '')
 const modWorldId = ref('')
 const diagnosticWorldId = computed(() => (selectedRoomWorlds.value.some(world => world.id === modWorldId.value) ? modWorldId.value : '') ||
   (selectedRoomWorlds.value.some(world => world.id === selectedShard.value?.worldId) ? selectedShard.value.worldId : '') ||
@@ -202,8 +215,17 @@ async function replaceRoomQuery() {
   if (selectedRoomId.value) nextQuery.roomId = selectedRoomId.value
   else delete nextQuery.roomId
   if (String(route.query.roomId || '') !== selectedRoomId.value) {
+    delete nextQuery.diagnostic
+    delete nextQuery.worldId
     await router.replace({ query: nextQuery })
   }
+}
+
+function openReadinessSection({ path, query }) {
+  if (path !== '/rooms/diagnostics' || query.roomId !== selectedRoomId.value) return
+  selectedShard.value = null
+  modWorldId.value = query.worldId || ''
+  activeSection.value = query.diagnostic
 }
 
 function selectRoom(value) {

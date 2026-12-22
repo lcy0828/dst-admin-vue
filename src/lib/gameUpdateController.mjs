@@ -160,6 +160,10 @@ export function createGameUpdateController({ api, versionAPI, changed = () => {}
   async function openUpdate(options = {}) {
     if (state.submitting || disposed) return
     if (state.open) return
+    // The server accepts either selected installations or whole hosts.
+    // Never widen a checked installation to its host, even on confirmation.
+    const exact = Array.isArray(options.installations) && options.installations.length > 0
+    if (exact && state.scope.kind === 'target' && options.installations.some(item => item.targetId !== state.scope.targetId)) return
     state.open = true
     state.plan = null
     state.error = ''
@@ -168,7 +172,7 @@ export function createGameUpdateController({ api, versionAPI, changed = () => {}
     state.diagnostics = []
     state.diagnosticsError = ''
     state.diagnosticsLoading = false
-    request = copy({ ...scopeRequest(state.scope), ...options, includeModDiagnostics: false })
+    request = copy({ ...(exact ? {} : scopeRequest(state.scope)), ...options, includeModDiagnostics: false })
     state.backupBeforeUpdate = request.policy?.skipBackup !== true
     state.stopDelaySeconds = request.policy?.stopDelaySeconds ?? 60
     emit()

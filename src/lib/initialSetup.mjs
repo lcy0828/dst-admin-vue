@@ -29,9 +29,13 @@ export function authenticatedDestination(session, redirect = '/dashboard') {
     ? redirect : '/dashboard'
 }
 
-export function setupRouteRedirect(session, path) {
+export function setupRouteRedirect(session, path, query = {}) {
   if (session?.setupRequired) return path === '/setup' ? null : '/setup'
   if (!session?.authenticated || !session?.onboarding?.required || path === '/setup') return null
+  // Only authenticated administrators following an explicit repair link may
+  // leave the wizard for these pages. The layout provides a return button.
+  const repairs = ['/dashboard', '/worlds/settings', '/mods', '/rooms/diagnostics', '/rooms/topology', '/servers/releases']
+  if (query.roomCheck === '1' && repairs.includes(path)) return null
   // These are existing editors used by the wizard, with a visible return link.
   const tasks = ['/agents/list', '/agents/security', '/system/settings', '/rooms/settings', '/backups']
   return tasks.includes(path) ? null : '/setup'

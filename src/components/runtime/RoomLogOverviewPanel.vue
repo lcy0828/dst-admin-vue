@@ -61,7 +61,7 @@
       </EmptyHeader>
     </Empty>
 
-    <Accordion v-else-if="snapshot" type="multiple" class="rounded-lg border px-3">
+    <Accordion v-else-if="snapshot" v-model="expanded" type="multiple" class="rounded-lg border px-3">
       <AccordionItem v-for="world in snapshot.worlds" :key="world.worldId" :value="world.worldId">
         <AccordionTrigger>
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 pr-3">
@@ -122,10 +122,12 @@ import { Spinner } from '@/components/ui/spinner'
 
 const props = defineProps({
   roomId: { type: String, default: '' },
+  focusWorldId: { type: String, default: '' },
   embedded: { type: Boolean, default: false }
 })
 const { locale, t } = useI18n()
 const snapshot = ref(null)
+const expanded = ref([])
 const query = ref('')
 const loading = ref(false)
 const error = ref('')
@@ -168,6 +170,10 @@ function formatBytes(value) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
+
+watch(() => props.focusWorldId, id => {
+  expanded.value = id ? [id] : []
+}, { immediate: true })
 
 watch(() => props.roomId, () => {
   snapshot.value = null

@@ -1,4 +1,5 @@
 import { noviceMessages } from './noviceMessages.js'
+import { roomReadinessMessages } from './roomReadinessMessages.js'
 import { serviceLogMessages } from './serviceLogMessages.js'
 import { performanceMessages } from './performanceMessages.js'
 import { playerActivityMessages } from './playerActivityMessages.js'
@@ -39,6 +40,7 @@ import { roomsMessages } from './roomsMessages.js'
 import { runtimeMessages } from './runtimeMessages.js'
 import { runtimeModeMessages } from './runtimeModeMessages.js'
 import { recoveryMessages } from './recoveryMessages.js'
+import { roomShareMessages } from './roomShareMessages.js'
 import { roomTopologyMessages } from './roomTopologyMessages.js'
 import { sharedUiMessages } from './sharedUiMessages.js'
 import { worldMapsMessages } from './worldMapsMessages.js'
@@ -48,6 +50,7 @@ import { worldsMessages } from './worldsMessages.js'
 export const messages = {
   'zh-CN': {
     ...noviceMessages['zh-CN'],
+    ...roomReadinessMessages['zh-CN'],
     ...serviceLogMessages['zh-CN'],
     ...playerActivityMessages['zh-CN'],
     ...performanceMessages['zh-CN'],
@@ -87,6 +90,7 @@ export const messages = {
     ...runtimeMessages['zh-CN'],
     ...runtimeModeMessages['zh-CN'],
     ...recoveryMessages['zh-CN'],
+    ...roomShareMessages['zh-CN'],
     ...roomTopologyMessages['zh-CN'],
     ...sharedUiMessages['zh-CN'],
     ...worldMapsMessages['zh-CN'],
@@ -589,6 +593,7 @@ export const messages = {
   },
   'en-US': {
     ...noviceMessages['en-US'],
+    ...roomReadinessMessages['en-US'],
     ...serviceLogMessages['en-US'],
     ...playerActivityMessages['en-US'],
     ...performanceMessages['en-US'],
@@ -628,6 +633,7 @@ export const messages = {
     ...runtimeMessages['en-US'],
     ...runtimeModeMessages['en-US'],
     ...recoveryMessages['en-US'],
+    ...roomShareMessages['en-US'],
     ...roomTopologyMessages['en-US'],
     ...sharedUiMessages['en-US'],
     ...worldMapsMessages['en-US'],

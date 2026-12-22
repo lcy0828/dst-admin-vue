@@ -219,3 +219,17 @@ test('uncertain backup decision is never resent or cleared by unrelated receipts
   f.c.rememberRelease({ id: 'original-release', stage: 'updating' })
   assert.equal(f.state.decisionUncertain, false)
 })
+
+test('a checked installation on a filtered host is kept in both requests without a conflicting host-wide selector', async () => {
+  const f = fixture()
+  f.c.setScope({ kind: 'target', targetId: 'agent:two' })
+  const installations = [{ targetId: 'agent:two', installationId: 'secondary' }]
+  await f.c.openUpdate({ installations: [{ targetId: 'local', installationId: 'default' }] })
+  assert.equal(f.calls.preview.length, 0)
+  await f.c.openUpdate({ installations })
+  await f.c.submit()
+  for (const request of [f.calls.preview[0], f.calls.create[0]]) {
+    assert.deepEqual(request.installations, installations)
+    assert.equal('targetIds' in request, false)
+  }
+})

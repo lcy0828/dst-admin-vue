@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, ArrowRight, Check, RefreshCw } from '@lucide/vue'
 import { authAPI, gameInstallationsV2API, roomsV2API, systemV2API } from '@/api/v2'
+import RoomReadinessActions from '@/components/rooms/RoomReadinessActions.vue'
 import LoginView from '@/views/Login.vue'
 import LanguageSwitch from '@/components/layout/LanguageSwitch.vue'
 import ManagementScopeSwitch from '@/components/layout/ManagementScopeSwitch.vue'
@@ -261,7 +262,10 @@ onMounted(load)
               <ul v-if="rooms.length" class="flex flex-col gap-2">
                 <li v-for="room in rooms" :key="room.id" class="flex flex-wrap items-center justify-between gap-2">
                   <span class="min-w-0 break-words">{{ room.displayName || room.name || room.id }}</span>
-                  <Button variant="outline" size="sm" @click="router.push({ path: '/rooms/settings', query: { id: room.id, ...(showPlacement ? { deployment: 'edit' } : {}) } })">{{ t(showPlacement ? 'setup.configurePlacement' : 'setup.configureRoom') }}</Button>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <RoomReadinessActions :room-id="room.id" :room-name="room.displayName || room.name" />
+                    <Button variant="outline" size="sm" @click="router.push({ path: '/rooms/settings', query: { id: room.id, ...(showPlacement ? { deployment: 'edit' } : {}) } })">{{ t(showPlacement ? 'setup.configurePlacement' : 'setup.configureRoom') }}</Button>
+                  </div>
                 </li>
               </ul>
               <p v-if="showPlacement" class="text-sm text-muted-foreground">{{ t('setup.placementHint') }}</p>
@@ -276,7 +280,7 @@ onMounted(load)
             </CardFooter>
           </Card>
           <RoomSettings v-if="roomMode === 'create'" ref="roomEditor" setup-mode @saved="roomSaved" @cancel="cancelRoom" />
-          <SaveImportsPanel v-if="roomMode === 'import' && !remote" ref="importEditor" create-only @rooms-changed="refresh" />
+          <SaveImportsPanel v-if="roomMode === 'import' && !remote" ref="importEditor" create-only @rooms-changed="roomSaved" />
           <Button v-if="roomMode === 'import'" variant="outline" class="self-start" @click="cancelRoom">{{ t('setup.backToRooms') }}</Button>
         </template>
       </template>

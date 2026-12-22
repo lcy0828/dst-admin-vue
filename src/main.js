@@ -7,6 +7,7 @@ import { authAPI, systemV2API } from './api/v2'
 import { i18n } from './i18n'
 import { applySystemPreferences, getSystemPreferences } from './utils/systemPreferences'
 import './utils/themeManager'
+import { navigationTarget } from './lib/pageScope.mjs'
 import { managementScopeTargetId, setManagementScope } from './lib/managementScope.mjs'
 import { authenticatedDestination, setupRouteRedirect } from './lib/initialSetup.mjs'
 
@@ -39,7 +40,7 @@ router.beforeEach(async to => {
       }
     }
     updateDocumentTitle(to)
-    const setupRedirect = setupRouteRedirect(session, to.path)
+    const setupRedirect = setupRouteRedirect(session, to.path, to.query)
     if (setupRedirect) return setupRedirect
     if (to.path === '/setup' && session.setupRequired) return true
     if (to.path === '/login') {
@@ -53,11 +54,11 @@ router.beforeEach(async to => {
   }
 })
 
-// Explicit dashboard links take precedence over the remembered machine.
+// Explicit dashboard and game installation links take precedence over the remembered machine.
 router.afterEach((to, _from, failure) => {
-  if (failure || to.path !== '/dashboard' || typeof to.query.targetId !== 'string') return
-  const targetId = to.query.targetId
-  if (targetId !== managementScopeTargetId()) {
+  if (failure) return
+  const targetId = navigationTarget(to)
+  if (targetId !== null && targetId !== managementScopeTargetId()) {
     setManagementScope({ kind: targetId ? 'target' : 'all', targetId })
   }
 })

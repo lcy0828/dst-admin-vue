@@ -1,5 +1,15 @@
 import { managementScopeTargetId } from './managementScope.mjs'
 import { readWorkspaceSelection } from './workspacePreferences.mjs'
+import { checkPlacement } from './roomReadiness.mjs'
+
+// A missing target means no scope change. The empty dashboard target
+// is an explicit request for all machines.
+export function navigationTarget({ path, query = {} }) {
+  if (query.roomCheck === '1' && (path === '/servers/releases' || path === '/dashboard' && query.installationId)) {
+    return checkPlacement(query)?.targetId ?? null
+  }
+  return path === '/dashboard' && typeof query.targetId === 'string' ? query.targetId : null
+}
 
 // Only pages whose data or actions use the selected machine expose this control.
 export function pageHasMachineScope({ path, query = {} }) {

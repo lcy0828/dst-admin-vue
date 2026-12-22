@@ -325,6 +325,12 @@ export const artworkPackV2API = {
   }
 }
 
+export const roomReadinessV2API = {
+  check: (roomId, { signal } = {}) => managementAPI('checkRoomReadiness', { path: { roomId } },
+    { signal, timeout: 65_000, headers: { 'Cache-Control': 'no-store' } }),
+  invite: (roomId, { signal } = {}) => managementAPI('createRoomCheckInvitation', { path: { roomId }, body: {} }, { signal })
+}
+
 export const roomsV2API = {
   list: () => client.get('/rooms', { headers: { 'Cache-Control': 'no-store' } }).then(scopeRoomList),
   controlPlaneList: ({ all = false } = {}) => client.get('/rooms', {

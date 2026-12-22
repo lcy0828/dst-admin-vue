@@ -561,7 +561,7 @@ const props = defineProps({
   createOnly: { type: Boolean, default: false },
   preparedImport: { type: Object, default: null }
 })
-const emit = defineEmits(['rooms-changed'])
+const emit = defineEmits(['rooms-changed', 'imported'])
 const { locale, te, t } = useI18n()
 
 const applyModes = computed(() => [
@@ -815,7 +815,7 @@ async function refreshImport(importId, generation = lifecycleGeneration) {
   }
 }
 
-async function trackJob(initialJob, importId, purpose, automationOptions = null) {
+async function trackJob(initialJob, importId, purpose, automationOptions = null, replacementId = '') {
   const expectedKind = 'save-import.' + purpose
   if (!validBackupJob(initialJob, expectedKind, importId)) {
     toast.warning(t('backupVault.unknownResult'))
@@ -868,9 +868,12 @@ async function trackJob(initialJob, importId, purpose, automationOptions = null)
       const roomsLoaded = await loadRooms({ all: Boolean(automationOptions) })
       if (disposed || generation !== lifecycleGeneration) return
       if (!roomsLoaded) toast.warning(t('backups.imports.feedback.roomsRefreshFailed'))
+      const matches = roomsLoaded ? rooms.value.filter(room => automationOptions
+        ? room.directoryName === automationOptions.directoryName
+        : room.id === replacementId) : []
+      const target = matches.length === 1 ? matches[0] : null
       if (automationOptions) {
-        const matches = roomsLoaded ? rooms.value.filter(room => room.directoryName === automationOptions.directoryName) : []
-        const targetRoomId = matches.length === 1 && matches[0].id
+        const targetRoomId = target?.id
         if (targetRoomId) {
           const warnings = await applyNewRoomAutomationDefaults(targetRoomId, {
             automaticBackup: automationOptions.automaticBackup,
@@ -883,6 +886,8 @@ async function trackJob(initialJob, importId, purpose, automationOptions = null)
           toast.warning(t('backupVault.automationSkipped'))
         }
       }
+      if (disposed || generation !== lifecycleGeneration) return
+      if (target?.id) emit('imported', { id: target.id, name: target.displayName || target.name || target.directoryName })
       emit('rooms-changed')
     }
     return
@@ -1013,7 +1018,7 @@ async function applyImport() {
       selectedImport.value = { ...selectedImport.value, status: 'applying' }
     }
     toast.success(t('backups.imports.feedback.applyStarted'))
-    await trackJob(job, importId, 'apply', automationOptions)
+    await trackJob(job, importId, 'apply', automationOptions, payload.targetRoomId)
   } catch (error) {
     if (disposed || generation !== lifecycleGeneration) return
     toast.error(t('backups.imports.feedback.applyFailed', { error: error.message || t('common.errors.unknown') }))
