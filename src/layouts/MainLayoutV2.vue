@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Eye, EyeOff, GitFork, KeyRound } from '@lucide/vue'
+import { GitFork } from '@lucide/vue'
+import PasswordDialog from '@/components/layout/PasswordDialog.vue'
 import { authAPI, AUTH_ONBOARDING_UPDATED_EVENT, systemV2API } from '@/api/v2'
 import AppSidebarV2 from '@/components/v2/AppSidebarV2.vue'
 import HelpCenterDialog from '@/components/layout/HelpCenterDialog.vue'
@@ -37,21 +38,16 @@ import { Button } from '@/components/ui/button'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
-import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getSystemPreferences } from '@/utils/systemPreferences'
 import { MANAGEMENT_SCOPE_CHANGED_EVENT, managementScopeTargetId } from '@/lib/managementScope.mjs'
-import { toast } from 'vue-sonner'
+import { playerSelfAvailable } from '@/lib/playerSelf.mjs'
 import { pageHasMachineScope, queryAfterMachineChange } from '@/lib/pageScope.mjs'
 import { useFleetDisclosure } from '@/composables/useFleetDisclosure'
 
@@ -75,12 +71,9 @@ const systemName = ref(getSystemPreferences().systemName)
 const currentUser = ref({})
 const setupPending = ref(false)
 const runtimeFeatures = ref({})
+provide('can-manage-player-self', computed(() => currentUser.value.role === 'owner' && runtimeFeatures.value.playerSelfService === true))
 const profileOpen = ref(false)
 const passwordOpen = ref(false)
-const passwordSaving = ref(false)
-const passwordsVisible = ref(false)
-const passwordForm = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
-const passwordErrors = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
 const managementScopeRevision = ref(0)
 let selectedScopeTargetId = managementScopeTargetId()
 
@@ -109,7 +102,7 @@ async function refreshManagementScope(event) {
   selectedScopeTargetId = targetId
   // A check link carries an exact installation. Keep it intact even if
   // discovery later removes that host and resets the global machine filter.
-  if (route.path === '/dashboard' || (route.path === '/servers/releases' && route.query.roomCheck === '1')) return
+  if (route.path === '/dashboard' || route.name === 'PlayerSelfService' || (route.path === '/servers/releases' && route.query.roomCheck === '1')) return
   const previousPath = route.fullPath
   await router.replace({ query: queryAfterMachineChange(route, targetId) })
   if (['/mods', '/worlds/settings'].includes(route.path) || route.fullPath === previousPath) managementScopeRevision.value += 1
@@ -128,7 +121,10 @@ async function loadCurrentUser() {
 async function loadRuntimeFeatures() {
   try {
     const capabilities = await systemV2API.capabilities()
-    runtimeFeatures.value = capabilities?.features || {}
+    runtimeFeatures.value = {
+      ...capabilities?.features,
+      playerSelfService: playerSelfAvailable(capabilities)
+    }
     updateCapabilities(capabilities)
   } catch {
     runtimeFeatures.value = {}
@@ -141,51 +137,6 @@ async function logout() {
     await authAPI.logout()
   } finally {
     await router.push('/login')
-  }
-}
-
-function resetPasswordForm() {
-  passwordForm.currentPassword = ''
-  passwordForm.newPassword = ''
-  passwordForm.confirmPassword = ''
-  passwordErrors.currentPassword = ''
-  passwordErrors.newPassword = ''
-  passwordErrors.confirmPassword = ''
-  passwordsVisible.value = false
-}
-
-function validatePasswordField(field) {
-  const value = passwordForm[field]
-  let message = ''
-  if (!value) {
-    message = field === 'currentPassword' ? t('app.password.currentRequired') : t('app.password.nextRequired')
-    if (field === 'confirmPassword') message = t('app.password.confirmRequired')
-  } else if (field === 'newPassword' && value.length < 6) {
-    message = t('app.password.tooShort')
-  } else if (field === 'confirmPassword' && value !== passwordForm.newPassword) {
-    message = t('app.password.mismatch')
-  }
-  passwordErrors[field] = message
-  return !message
-}
-
-async function changePassword() {
-  const valid = ['currentPassword', 'newPassword', 'confirmPassword']
-    .map(validatePasswordField)
-    .every(Boolean)
-  if (!valid) return
-
-  passwordSaving.value = true
-  try {
-    await authAPI.changePassword(passwordForm.currentPassword, passwordForm.newPassword)
-    passwordOpen.value = false
-    resetPasswordForm()
-    toast.success(t('app.password.success'))
-    await router.push('/login')
-  } catch (error) {
-    toast.error(error.message || t('app.password.failed'))
-  } finally {
-    passwordSaving.value = false
   }
 }
 
@@ -250,7 +201,7 @@ onBeforeUnmount(() => {
           <SoftwareVersionStatus />
           <GlobalJobStatus />
           <RefreshSettingsPopover v-if="hasMachineScope" />
-          <HelpCenterDialog :features="runtimeFeatures" />
+          <HelpCenterDialog :features="runtimeFeatures" :owner="currentUser.role === 'owner'" />
           <LanguageSwitch />
           <Button v-if="setupPending" variant="ghost" size="sm" @click="router.push('/setup')">{{ t('setup.title') }}</Button>
           <ThemeSwitch />
@@ -292,51 +243,12 @@ onBeforeUnmount(() => {
         </DialogHeader>
         <div class="flex items-center gap-3">
           <Avatar size="lg"><AvatarFallback>{{ userInitial }}</AvatarFallback></Avatar>
-          <div class="flex flex-col"><strong>{{ currentUser.username || t('app.administrator') }}</strong><span class="text-muted-foreground text-sm">{{ t('app.systemAdministrator') }}</span></div>
+          <div class="flex flex-col"><strong>{{ currentUser.username || t('app.administrator') }}</strong><span class="text-muted-foreground text-sm">{{ t(currentUser.role === 'owner' ? 'team.roles.owner' : 'app.systemAdministrator') }}</span></div>
         </div>
       </DialogContent>
     </Dialog>
 
-    <Dialog v-model:open="passwordOpen" @update:open="open => !open && resetPasswordForm()">
-      <DialogContent class="sm:max-w-md">
-        <form class="flex flex-col gap-5" novalidate @submit.prevent="changePassword">
-          <DialogHeader>
-            <DialogTitle>{{ t('app.changePassword') }}</DialogTitle>
-            <DialogDescription>{{ t('app.password.description') }}</DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <Field :data-invalid="Boolean(passwordErrors.currentPassword)">
-              <FieldLabel for="v2-current-password">{{ t('app.password.current') }}</FieldLabel>
-              <Input id="v2-current-password" v-model="passwordForm.currentPassword" :type="passwordsVisible ? 'text' : 'password'" autocomplete="current-password" :aria-invalid="Boolean(passwordErrors.currentPassword)" @blur="validatePasswordField('currentPassword')" />
-              <FieldError v-if="passwordErrors.currentPassword">{{ passwordErrors.currentPassword }}</FieldError>
-            </Field>
-            <Field :data-invalid="Boolean(passwordErrors.newPassword)">
-              <FieldLabel for="v2-new-password">{{ t('app.password.next') }}</FieldLabel>
-              <Input id="v2-new-password" v-model="passwordForm.newPassword" :type="passwordsVisible ? 'text' : 'password'" autocomplete="new-password" :aria-invalid="Boolean(passwordErrors.newPassword)" @blur="validatePasswordField('newPassword')" />
-              <FieldError v-if="passwordErrors.newPassword">{{ passwordErrors.newPassword }}</FieldError>
-            </Field>
-            <Field :data-invalid="Boolean(passwordErrors.confirmPassword)">
-              <FieldLabel for="v2-confirm-password">{{ t('app.password.confirm') }}</FieldLabel>
-              <Input id="v2-confirm-password" v-model="passwordForm.confirmPassword" :type="passwordsVisible ? 'text' : 'password'" autocomplete="new-password" :aria-invalid="Boolean(passwordErrors.confirmPassword)" @blur="validatePasswordField('confirmPassword')" />
-              <FieldError v-if="passwordErrors.confirmPassword">{{ passwordErrors.confirmPassword }}</FieldError>
-            </Field>
-          </FieldGroup>
-          <Button type="button" variant="ghost" class="self-start" @click="passwordsVisible = !passwordsVisible">
-            <EyeOff v-if="passwordsVisible" data-icon="inline-start" />
-            <Eye v-else data-icon="inline-start" />
-            {{ passwordsVisible ? t('app.password.hide') : t('app.password.show') }}
-          </Button>
-          <DialogFooter>
-            <DialogClose as-child><Button type="button" variant="outline">{{ t('common.actions.cancel') }}</Button></DialogClose>
-            <Button type="submit" :disabled="passwordSaving">
-              <Spinner v-if="passwordSaving" data-icon="inline-start" />
-              <KeyRound v-else data-icon="inline-start" />
-              {{ passwordSaving ? t('app.password.changing') : t('app.password.submit') }}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <PasswordDialog v-model:open="passwordOpen" />
   </SidebarProvider>
   <GameUpdateDialog />
 </template>

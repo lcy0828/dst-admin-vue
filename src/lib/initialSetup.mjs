@@ -1,3 +1,5 @@
+import { memberSession } from './team.mjs'
+
 export const SETUP_STEPS = Object.freeze(['deployment', 'environment', 'game', 'room', 'review'])
 
 export function initialSetupSteps({
@@ -24,6 +26,7 @@ export function recommendedSetupStep({ installed = false, roomCount = 0, localEx
 }
 
 export function authenticatedDestination(session, redirect = '/dashboard') {
+  if (memberSession(session)) return '/my-rooms'
   if (session?.onboarding?.required) return '/setup'
   return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && redirect !== '/login'
     ? redirect : '/dashboard'

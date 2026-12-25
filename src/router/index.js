@@ -6,6 +6,12 @@ const MainLayoutV2 = () => import('../layouts/MainLayoutV2.vue')
 // 公共路由
 export const constantRoutes = [
   {
+    path: '/my-rooms',
+    name: 'MemberRooms',
+    component: () => import('@/views/MemberRooms.vue'),
+    meta: { titleKey: 'team.myRooms', hidden: true }
+  },
+  {
     path: '/setup',
     component: () => import('@/views/InitialSetup.vue'),
     name: 'InitialSetup',
@@ -49,6 +55,12 @@ export const constantRoutes = [
       {
         path: 'system',
         redirect: '/system/settings'
+      },
+      {
+        path: 'system/team',
+        component: () => import('@/views/TeamSettings.vue'),
+        name: 'TeamSettings',
+        meta: { titleKey: 'team.title', ownerOnly: true }
       },
       {
         path: 'system/settings',
@@ -172,6 +184,12 @@ export const constantRoutes = [
         meta: { title: '房间列表', titleKey: 'navigation.roomList', icon: 'list' }
       },
       {
+        path: 'maintenance',
+        component: () => import('@/views/rooms/RoomMaintenance.vue'),
+        name: 'RoomMaintenance',
+        meta: { titleKey: 'rooms.settings.automaticMaintenance' }
+      },
+      {
         path: 'settings',
         component: () => import('@/views/rooms/RoomSettings.vue'),
         name: 'RoomSettingsPage',
@@ -242,6 +260,12 @@ export const constantRoutes = [
         component: () => import('@/views/players/PlayerList.vue'),
         name: 'PlayerList',
         meta: { title: '玩家列表', titleKey: 'navigation.playerList', icon: 'list' }
+      },
+      {
+        path: 'self-service',
+        component: () => import('@/views/players/PlayerSelfService.vue'),
+        name: 'PlayerSelfService',
+        meta: { titleKey: 'playerSelf.title', ownerOnly: true }
       },
       {
         path: 'bans',

@@ -13,16 +13,16 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
-const props = defineProps({ features: { type: Object, default: () => ({}) } })
+const props = defineProps({ owner: Boolean, features: { type: Object, default: () => ({}) } })
 const { t, locale } = useI18n()
 const router = useRouter()
 const open = ref(false), query = ref(''), errors = ref([])
 const guides = [ ['firstGame', '/setup'], ['connection', '/rooms/settings'], ['mods', '/mods'], ['backups', '/backups'], ['updates', '/servers/releases'] ]
-const entries = computed(() => navigationForFeatures(props.features).flatMap(section => section.items.flatMap(item => item.children || [item])))
+const entries = computed(() => navigationForFeatures(props.features, { owner: props.owner }).flatMap(section => section.items.flatMap(item => item.children || [item])))
 const matches = computed(() => {
   const term = query.value.trim().toLocaleLowerCase()
   if (!term) return []
-  const aliases = { '/rooms/settings': '密码 名称 凭证 token password name', '/servers/releases': '更新 游戏 install update', '/backups': '存档 恢复 backup restore', '/mods': '模组 mod', '/players/list': '背包 玩家 inventory player', '/logs/service': '报错 异常 error' }
+  const aliases = { '/rooms/maintenance': '无人更新 自动更新 自动维护 游戏 模组 停服通知 倒计时 auto updates countdown', '/rooms/settings': '密码 名称 凭证 token password name', '/servers/releases': '更新 游戏 install update', '/backups': '存档 恢复 backup restore', '/mods': '模组 mod', '/players/list': '背包 玩家 inventory player', '/players/self-service': '白名单 审核 绑定 解绑 申请 QQ AstrBot whitelist link', '/logs/service': '报错 异常 error' }
   const candidates = [...entries.value, { labelKey: 'novice.basic', to: '/rooms/settings' }]
   return candidates.filter(item => `${t(item.labelKey)} ${aliases[item.to] || ''}`.toLocaleLowerCase().includes(term)).slice(0, 12)
 })
@@ -30,7 +30,7 @@ function refreshErrors() { errors.value = recentRequestErrors() }
 function navigate(path) {
   open.value = false
   const roomId = readWorkspaceSelection(managementScopeTargetId()).roomId
-  router.push({ path, query: roomId && !['/setup', '/servers/releases', '/system/settings'].includes(path) ? path === '/rooms/settings' ? { id: roomId } : { roomId } : {} })
+  router.push({ path, query: roomId && !['/setup', '/servers/releases', '/system/settings', '/system/team'].includes(path) ? path === '/rooms/settings' ? { id: roomId } : { roomId } : {} })
 }
 async function copy(item) {
   try { await navigator.clipboard.writeText(item.report); toast.success(t('novice.copied')) }

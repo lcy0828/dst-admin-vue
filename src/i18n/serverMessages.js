@@ -174,11 +174,12 @@ export const serverMessages = {
           autoUpdate: {
             modLabel: '模组自动更新',
             gameLabel: '游戏自动更新',
-            configureHint: '点击前往“房间设置 → 自动维护”',
+            configureHint: '点击打开自动维护',
             modStates: {
               auto: '已开启',
               pendingEmpty: '待无人更新',
               notify: '仅检查',
+              prepare: '仅下载',
               manual: '未开启',
               blocked: '受阻',
               unknown: '--'
@@ -910,11 +911,12 @@ export const serverMessages = {
           autoUpdate: {
             modLabel: 'Mod auto-update',
             gameLabel: 'Game auto-update',
-            configureHint: 'Open Room Settings → Automatic maintenance',
+            configureHint: 'Open Automatic maintenance',
             modStates: {
               auto: 'On',
               pendingEmpty: 'Pending empty',
               notify: 'Check only',
+              prepare: 'Download only',
               manual: 'Off',
               blocked: 'Blocked',
               unknown: '--'

@@ -510,7 +510,7 @@ function openModManagement() {
 
 function openAutoUpdateSettings() {
   dialogOpen.value = false
-  router.push({ path: '/rooms/settings', query: { id: props.roomId, tab: 'auto-update' } })
+  router.push({ path: '/rooms/maintenance', query: { roomId: props.roomId } })
 }
 
 defineExpose({ refresh, updateOverview })

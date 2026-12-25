@@ -14,6 +14,9 @@
             </UiButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem v-if="canManagePlayerSelf" @select="$router.push({ name: 'PlayerSelfService', query: filterForm.archive_name ? { roomId: filterForm.archive_name } : {} })">
+              <UserRoundCheck />{{ $t('playerSelf.title') }}
+            </DropdownMenuItem>
             <DropdownMenuItem @select="showPlayerRefreshSettings"><Settings2 />{{ $t('players.actions.refreshSettings') }}</DropdownMenuItem>
             <DropdownMenuItem @select="showUpdateDialog"><Upload />{{ $t('players.actions.manualUpdate') }}</DropdownMenuItem>
             <DropdownMenuItem @select="showSessionSelect"><Globe2 />{{ $t('players.actions.defaultTaskWorld') }}</DropdownMenuItem>
@@ -440,6 +443,7 @@ const ALL_FILTER = '__all__';
 
 export default {
   name: 'PlayerList',
+  inject: { canManagePlayerSelf: { from: 'can-manage-player-self', default: false } },
   components: {
     RoomScopeSelect,
     Alert,

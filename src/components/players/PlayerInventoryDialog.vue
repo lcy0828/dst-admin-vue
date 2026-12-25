@@ -19,7 +19,7 @@ import InventoryItem from './InventoryItem.vue'
 import { filterInventoryTree, localizeInventoryItems } from '@/lib/playerInventory.mjs'
 import { formatSystemDateTime } from '@/lib/dateTime.mjs'
 
-const props = defineProps({ open: Boolean, player: { type: Object, default: null }, rooms: { type: Array, default: () => [] }, initialRoomId: { type: String, default: '' } })
+const props = defineProps({ hideArtwork: Boolean, open: Boolean, player: { type: Object, default: null }, rooms: { type: Array, default: () => [] }, initialRoomId: { type: String, default: '' } })
 const emit = defineEmits(['update:open'])
 const { t, te, locale } = useI18n()
 const id = useId()
@@ -125,7 +125,7 @@ onBeforeUnmount(() => { ++sequence; controller?.abort() })
           <Empty v-if="data.empty"><EmptyHeader><EmptyMedia variant="icon"><Backpack /></EmptyMedia><EmptyTitle>{{ t('inventory.empty') }}</EmptyTitle><EmptyDescription>{{ t('inventory.emptyDescription') }}</EmptyDescription></EmptyHeader></Empty>
           <p v-else-if="!hasMatches && query" class="py-4 text-center text-sm text-muted-foreground">{{ t('inventory.noMatch') }}</p>
           <div v-else class="flex min-w-0 flex-col gap-4">
-            <section v-for="section in sections" :key="section.id" class="flex min-w-0 flex-col gap-2" :aria-label="t(`inventory.${section.id}`)"><h3 class="flex items-center gap-2 text-sm font-medium">{{ t(`inventory.${section.id}`) }}<span v-if="section.id === 'items' && data.slotCount != null" class="text-xs text-muted-foreground">{{ t('inventory.slotCount', { count: data.slotCount }) }}</span></h3><ul v-if="section.items.length" class="grid min-w-0 grid-cols-1 items-start gap-2 sm:grid-cols-2"><InventoryItem v-for="item in section.items" :key="item.nodeId" :item="item" :room-id="data.roomId" :world-id="data.worldId" :query="query" /></ul><p v-else class="text-xs text-muted-foreground">{{ data.status === 'partial' ? t('inventory.unreadContents') : t('inventory.noItems') }}</p></section>
+            <section v-for="section in sections" :key="section.id" class="flex min-w-0 flex-col gap-2" :aria-label="t(`inventory.${section.id}`)"><h3 class="flex items-center gap-2 text-sm font-medium">{{ t(`inventory.${section.id}`) }}<span v-if="section.id === 'items' && data.slotCount != null" class="text-xs text-muted-foreground">{{ t('inventory.slotCount', { count: data.slotCount }) }}</span></h3><ul v-if="section.items.length" class="grid min-w-0 grid-cols-1 items-start gap-2 sm:grid-cols-2"><InventoryItem v-for="item in section.items" :key="item.nodeId" :item="item" :hide-artwork="hideArtwork" :room-id="data.roomId" :world-id="data.worldId" :query="query" /></ul><p v-else class="text-xs text-muted-foreground">{{ data.status === 'partial' ? t('inventory.unreadContents') : t('inventory.noItems') }}</p></section>
           </div>
         </template>
       </div>

@@ -48,6 +48,16 @@ const messages = {
 }
 
 const accountMessages = {
+  MEMBER_CONFLICT: ['用户名已被使用，或成员资料已变更。请刷新后重试。', 'The username is taken or the member was edited elsewhere. Refresh and try again.'],
+  MEMBER_ROOM_UNAVAILABLE: ['房间已不可用，请刷新列表后重新选择。', 'A selected room is unavailable. Refresh the list and choose again.'],
+  ROOM_BUSY: ['房间正在处理其他操作，请稍后再试。', 'The room is busy. Please try again later.'],
+  MEMBER_INVALID: ['请检查用户名、房间和权限。玩家操作需要同时允许查看玩家。', 'Check the username, rooms and permissions. Player actions require permission to view players.'],
+  PASSWORD_POLICY: ['密码未通过检查，请按当前要求设置。', 'Choose a password that meets the current requirements.'],
+  MEMBER_STORAGE_ERROR: ['暂时无法读取或保存成员信息，请稍后再试。', 'Member information is temporarily unavailable. Try again later.'],
+  OPERATION_LOG_UNAVAILABLE: ['暂时无法读取操作记录，请稍后再试。', 'Operation history is temporarily unavailable. Try again later.'],
+  INVALID_ITEM_GRANT: ['请填写唯一的原版物品名称或代码，数量为 1 到 400 的整数。', 'Enter an unambiguous base-game item name or code and a whole number from 1 to 400.'],
+  PLAYER_LOCATION_UNAVAILABLE: ['暂时无法确认玩家所在世界，请刷新玩家状态。', 'Unable to verify the player’s world. Refresh player status.'],
+  ROOM_ACCESS_DENIED: ['没有该房间或操作的权限，请联系服主。', 'Ask the owner for access to this room or action.'],
   INVALID_CREDENTIALS: ['用户名或密码不正确，请重新填写。', 'The username or password is incorrect.'],
   CURRENT_PASSWORD_INVALID: ['当前密码不正确，请重新填写。', 'The current password is incorrect.'],
   WEAK_PASSWORD: ['密码太短，请按页面要求设置。', 'The password is too short. Follow the requirements shown on the page.'],

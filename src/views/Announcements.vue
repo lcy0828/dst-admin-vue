@@ -420,6 +420,7 @@ onMounted(async () => {
                 <Select v-model="policy.countdownSeconds" :disabled="!policy.enabled">
                   <SelectTrigger id="operation-countdown" class="w-full sm:w-44"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectGroup>
+                    <SelectItem v-if="![15, 30, 60, 120, 300, 600].includes(policy.countdownSeconds)" :value="policy.countdownSeconds">{{ t('announcements.policy.seconds', { count: policy.countdownSeconds }) }}</SelectItem>
                     <SelectItem :value="15">{{ t('announcements.policy.seconds', { count: 15 }) }}</SelectItem>
                     <SelectItem :value="30">{{ t('announcements.policy.seconds', { count: 30 }) }}</SelectItem>
                     <SelectItem :value="60">{{ t('announcements.policy.seconds', { count: 60 }) }}</SelectItem>

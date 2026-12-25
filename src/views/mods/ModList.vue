@@ -294,9 +294,10 @@
           <FieldSet>
             <FieldLegend>{{ $t('mods.autoUpdate.mode.title') }}</FieldLegend>
             <FieldDescription>{{ $t('mods.autoUpdate.mode.description') }}</FieldDescription>
-            <ToggleGroup :model-value="modUpdateMode" type="single" variant="outline" class="mod-update-modes" @update:model-value="value => { if (value === 'manual' || value === 'notify' || value === 'auto') modUpdateMode = value }">
+            <ToggleGroup :model-value="modUpdateMode" type="single" variant="outline" class="mod-update-modes" @update:model-value="value => { if (value === 'manual' || value === 'notify' || value === 'auto' || value === 'prepare') modUpdateMode = value }">
               <ToggleGroupItem value="manual">{{ $t('mods.autoUpdate.mode.manual') }}</ToggleGroupItem>
               <ToggleGroupItem value="notify">{{ $t('mods.autoUpdate.mode.notify') }}</ToggleGroupItem>
+              <ToggleGroupItem v-if="modUpdateModeFromServer === 'prepare'" value="prepare">{{ $t('mods.autoUpdate.mode.prepare') }}</ToggleGroupItem>
               <ToggleGroupItem value="auto">{{ $t('mods.autoUpdate.mode.auto') }}</ToggleGroupItem>
             </ToggleGroup>
             <FieldDescription>{{ $t(`mods.autoUpdate.mode.${modUpdateMode}Description`) }}</FieldDescription>
@@ -309,6 +310,7 @@
                 <UiSelect v-model="modUpdateDraft.checkIntervalMinutes">
                   <SelectTrigger id="mod-update-interval"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectGroup>
+                    <SelectItem v-if="![5, 15, 30, 60, 180, 360].includes(modUpdateDraft.checkIntervalMinutes)" :value="modUpdateDraft.checkIntervalMinutes">{{ $t('mods.autoUpdate.intervals.minutes', { count: modUpdateDraft.checkIntervalMinutes }) }}</SelectItem>
                     <SelectItem :value="5">{{ $t('mods.autoUpdate.intervals.minutes', { count: 5 }) }}</SelectItem>
                     <SelectItem :value="15">{{ $t('mods.autoUpdate.intervals.minutes', { count: 15 }) }}</SelectItem>
                     <SelectItem :value="30">{{ $t('mods.autoUpdate.intervals.minutes', { count: 30 }) }}</SelectItem>
@@ -323,6 +325,7 @@
                 <UiSelect v-model="modUpdateDraft.emptyGraceSeconds">
                   <SelectTrigger id="mod-update-grace"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectGroup>
+                    <SelectItem v-if="![30, 60, 120, 300].includes(modUpdateDraft.emptyGraceSeconds)" :value="modUpdateDraft.emptyGraceSeconds">{{ $t('mods.autoUpdate.intervals.seconds', { count: modUpdateDraft.emptyGraceSeconds }) }}</SelectItem>
                     <SelectItem :value="30">{{ $t('mods.autoUpdate.intervals.seconds', { count: 30 }) }}</SelectItem>
                     <SelectItem :value="60">{{ $t('mods.autoUpdate.intervals.minutes', { count: 1 }) }}</SelectItem>
                     <SelectItem :value="120">{{ $t('mods.autoUpdate.intervals.minutes', { count: 2 }) }}</SelectItem>
@@ -331,7 +334,7 @@
                 </UiSelect>
               </Field>
             </FieldGroup>
-            <Field v-if="modUpdateMode === 'auto'" orientation="horizontal">
+            <Field v-if="modUpdateMode === 'auto' || modUpdateMode === 'prepare'" orientation="horizontal">
               <div class="mod-update-field-copy"><FieldLabel for="mod-update-announcement">{{ $t('mods.autoUpdate.fields.announcement') }}</FieldLabel><FieldDescription>{{ $t('mods.autoUpdate.fields.announcementDescription') }}</FieldDescription></div>
               <UiSwitch id="mod-update-announcement" v-model="modUpdateDraft.gameAnnouncement" />
             </Field>
@@ -346,7 +349,7 @@
         <DialogFooter>
           <UiButton variant="outline" :disabled="modUpdateLoading || modUpdateChecking" @click="checkModUpdatesNow"><Spinner v-if="modUpdateChecking" data-icon="inline-start" /><RefreshCw v-else data-icon="inline-start" />{{ $t('mods.autoUpdate.actions.checkNow') }}</UiButton>
           <UiButton variant="outline" @click="modUpdateDialogVisible = false">{{ $t('mods.actions.cancel') }}</UiButton>
-          <UiButton :disabled="modUpdateLoading || modUpdateSaving" @click="saveModUpdatePolicy"><Spinner v-if="modUpdateSaving" data-icon="inline-start" /><ShieldCheck v-else data-icon="inline-start" />{{ $t('mods.autoUpdate.actions.save') }}</UiButton>
+          <UiButton :disabled="modUpdateLoading || modUpdateSaving || !modUpdateOverview?.policy" @click="saveModUpdatePolicy"><Spinner v-if="modUpdateSaving" data-icon="inline-start" /><ShieldCheck v-else data-icon="inline-start" />{{ $t('mods.autoUpdate.actions.save') }}</UiButton>
         </DialogFooter>
       </DialogContent>
     </UiDialog>
@@ -488,7 +491,7 @@ import { isLocalMod } from '@/lib/modReference.mjs';
 import { enrichModMetadata } from '@/lib/modMetadata.mjs';
 import { composeModConfigurationPatch, composeModWorldConfigured, composeModWorldEnabled, sameModConfigurationOverrides } from '@/lib/modWorldState.mjs';
 import { matchRoomWorlds } from '@/lib/roomCopy.mjs';
-import { modUpdateModeFromPolicy } from '@/lib/roomAutoUpdateSupport.mjs';
+import { buildModUpdatePolicyPayload, modUpdateModeFromPolicy, normalizeModUpdateDraft } from '@/lib/roomAutoUpdateSupport.mjs';
 
 export default {
   name: 'ModList',
@@ -664,10 +667,13 @@ export default {
     modUpdateState() {
       return this.modUpdateOverview?.state || null;
     },
+    modUpdateModeFromServer() {
+      return modUpdateModeFromPolicy(this.modUpdateOverview?.policy);
+    },
     modUpdateButtonLabel() {
       const policy = this.modUpdateOverview?.policy;
       const baseLabel = policy
-        ? this.$t(`mods.autoUpdate.button.${modUpdateModeFromPolicy(policy)}`)
+        ? this.$t(`mods.autoUpdate.button.${this.modUpdateModeFromServer}`)
         : this.$t('mods.autoUpdate.actions.open');
       const status = this.modUpdateState?.status;
       if (status && status !== 'idle') return `${baseLabel} · ${this.modUpdateStatusLabel(status)}`;
@@ -797,6 +803,7 @@ export default {
       this.historyVisible = false;
       this.modUpdateDialogVisible = false;
       this.modUpdateOverview = null;
+      this.modUpdateLoading = this.modUpdateSaving = this.modUpdateChecking = false;
       this.expandedModIds = {};
       this.sharedSourceDialogVisible = false;
       this.sharedSourceMod = null;
@@ -1239,15 +1246,9 @@ export default {
 
     applyModUpdateOverview(value) {
       this.modUpdateOverview = value;
-      const policy = value?.policy || {};
-      this.modUpdateMode = !policy.autoCheck
-        ? 'manual'
-        : policy.autoPrepare && policy.applyWhenEmpty ? 'auto' : 'notify';
-      this.modUpdateDraft = {
-        checkIntervalMinutes: Number(policy.checkIntervalMinutes) || 5,
-        emptyGraceSeconds: Number(policy.emptyGraceSeconds) || 60,
-        gameAnnouncement: policy.gameAnnouncement !== false
-      };
+      const { mode, ...draft } = normalizeModUpdateDraft(value?.policy);
+      this.modUpdateMode = mode;
+      this.modUpdateDraft = draft;
     },
 
     async loadModUpdateOverview(silent = false) {
@@ -1271,41 +1272,38 @@ export default {
     },
 
     async saveModUpdatePolicy() {
-      if (!this.selectedRoomId) return;
+      const roomId = this.selectedRoomId;
+      const requestId = this.contextRequestId;
+      if (!roomId || !this.modUpdateOverview?.policy || this.modUpdateSaving) return;
       this.modUpdateSaving = true;
       try {
-        const automatic = this.modUpdateMode === 'auto';
-        const notify = this.modUpdateMode === 'notify';
-        const value = await modApi.saveModUpdatePolicy(this.selectedRoomId, {
-          autoCheck: automatic || notify,
-          autoPrepare: automatic,
-          applyWhenEmpty: automatic,
-          restartWithPlayers: false,
-          gameAnnouncement: automatic && this.modUpdateDraft.gameAnnouncement,
-          emptyGraceSeconds: Number(this.modUpdateDraft.emptyGraceSeconds),
-          checkIntervalMinutes: Number(this.modUpdateDraft.checkIntervalMinutes),
-          expectedRevision: this.modUpdateOverview?.policy?.revision || ''
-        });
+        const input = buildModUpdatePolicyPayload(
+          { ...this.modUpdateDraft, mode: this.modUpdateMode }, this.modUpdateOverview?.policy?.revision
+        );
+        const value = await modApi.saveModUpdatePolicy(roomId, input);
+        if (requestId !== this.contextRequestId || roomId !== this.selectedRoomId) return;
         this.applyModUpdateOverview(value);
         toast.success(this.$t('mods.autoUpdate.feedback.saved'));
       } catch (error) {
-        toast.error(this.$t('mods.autoUpdate.feedback.saveFailed', { error: error?.message || String(error) }));
+        if (requestId === this.contextRequestId) toast.error(this.$t('mods.autoUpdate.feedback.saveFailed', { error: error?.message || String(error) }));
       } finally {
-        this.modUpdateSaving = false;
+        if (requestId === this.contextRequestId) this.modUpdateSaving = false;
       }
     },
 
     async checkModUpdatesNow() {
       if (!this.selectedRoomId) return;
+      const requestId = this.contextRequestId;
       this.modUpdateChecking = true;
       try {
         await modApi.checkModUpdatesNow(this.selectedRoomId);
+        if (requestId !== this.contextRequestId) return;
         if (this.modUpdateOverview?.state) this.modUpdateOverview.state.status = 'checking';
         toast.success(this.$t('mods.autoUpdate.feedback.checkStarted'));
       } catch (error) {
-        toast.error(this.$t('mods.autoUpdate.feedback.checkFailed', { error: error?.message || String(error) }));
+        if (requestId === this.contextRequestId) toast.error(this.$t('mods.autoUpdate.feedback.checkFailed', { error: error?.message || String(error) }));
       } finally {
-        this.modUpdateChecking = false;
+        if (requestId === this.contextRequestId) this.modUpdateChecking = false;
       }
     },
 
@@ -2162,7 +2160,7 @@ export default {
 .mod-update-modes {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
 }
 
 .mod-update-modes > * {

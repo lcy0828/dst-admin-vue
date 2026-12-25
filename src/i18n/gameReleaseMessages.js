@@ -119,11 +119,14 @@ export const gameReleaseMessages = {
         hourly: '每小时',
         custom: '自定义 Cron',
         configure: '快捷配置',
-        enableAll: '全部开启（每 15 分钟）',
+        enableAll: '开启其余可用计划',
         dialogTitle: '配置游戏无人自动更新',
         dialogDescription: '按房间开启或关闭“无人时更新游戏并重启”定时任务。更新时会自动检查所有共用安装的房间是否均无玩家在线。',
         openRoomSettings: '房间自动更新设置',
         saved: '游戏无人自动更新已更新',
+        planChanged: '更新计划已变化，本次未修改。请核对当前计划。',
+        planChangedAfterSave: '提交后发现更新计划有变化，请在定时任务中核对所有计划。',
+        planUnverified: '设置已提交，暂时无法确认是否开启。请刷新后核对，避免重复提交。',
         saveFailed: '保存游戏无人自动更新失败：{error}'
       },
       stages: {
@@ -306,11 +309,14 @@ export const gameReleaseMessages = {
         hourly: 'Every hour',
         custom: 'Custom Cron',
         configure: 'Quick configure',
-        enableAll: 'Enable all (every 15 min)',
+        enableAll: 'Enable remaining eligible schedules',
         dialogTitle: 'Configure unattended game auto-update',
         dialogDescription: 'Enable or pause the “Update game and restart when empty” scheduled task per room. Updates only proceed when all rooms sharing the installation have zero online players.',
         openRoomSettings: 'Room automatic updates',
         saved: 'Unattended game auto-update updated',
+        planChanged: 'The schedule changed. No changes were made. Check the current schedule.',
+        planChangedAfterSave: 'Schedules changed after submission. Review all schedules in Scheduled tasks.',
+        planUnverified: 'Settings submitted. Refresh to check if updates are enabled before submitting again.',
         saveFailed: 'Could not save unattended game auto-update: {error}'
       },
       stages: {

@@ -15,7 +15,7 @@ export function navigationTarget({ path, query = {} }) {
 export function pageHasMachineScope({ path, query = {} }) {
   if (path === '/rooms/settings') return Boolean(query.id || query.edit === 'true')
   return [
-    '/dashboard', '/mods', '/rooms/list', '/rooms/topology', '/rooms/diagnostics',
+    '/dashboard', '/mods', '/rooms/list', '/rooms/maintenance', '/rooms/topology', '/rooms/diagnostics',
     '/rooms/special-lists', '/rooms/token', '/worlds/list', '/worlds/settings',
     '/worlds/state', '/worlds/maps', '/players/list', '/players/bans',
     '/logs/query', '/announcements', '/backups', '/servers/tools', '/servers/releases', '/servers/performance'

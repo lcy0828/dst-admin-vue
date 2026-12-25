@@ -2,7 +2,11 @@
 import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import { aiV2API, roomsV2API } from '@/api/v2'
+import { aiV2API, roomsV2API, authAPI } from '@/api/v2'
+import RolePermissions from '@/components/team/RolePermissions.vue'
+import { credentialCatalog, intersectGrants, roleDefaults } from '@/lib/team.mjs'
+import { roomChoices } from '@/lib/roomChoices.mjs'
+import { teamAPI } from '@/api/team'
 import { confirmAction } from '@/lib/feedback'
 import { aiLimitValue, aiLimitsInput, aiSettingsForm, aiTokenInput } from '@/lib/aiSettings.mjs'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,12 +33,49 @@ watch(() => props.config, value => Object.assign(form, aiSettingsForm(value)))
 const limitFields = ['maxRounds', 'maxToolCalls', 'timeoutSeconds']
 const saving = ref(false), testing = ref(false), creating = ref(false), revoking = ref('')
 const tokens = ref([]), secret = ref(''), secretOpen = ref(false)
-const credential = reactive({ name: '', days: 30, profile: 'game-read', roomIds: [] })
+const credential = reactive({ name: '', days: 30, profile: 'game-read', roomIds: [], role: '', permissions: [] })
 const rooms = ref([]), roomsLoading = ref(false), roomsError = ref(false)
 const profiles = ['game-read', 'game-manage', 'panel-manage']
-const tokenInput = computed(() => aiTokenInput(credential))
+const hasRoles = ref(false)
+const catalog = ref(null)
+const loadingRoles = ref(false)
+const limitEnabled = ref(false)
+const roomRequired = computed(() => credential.profile !== 'panel-manage' || limitEnabled.value)
+const profileCatalog = computed(() => credentialCatalog(catalog.value, credential.profile))
+const tokenInput = computed(() => limitEnabled.value && (!credential.role || !profileCatalog.value) ? null : aiTokenInput(credential))
+watch(() => credential.profile, () => {
+  if (!credential.role) return
+  // A broader key type should never restore grants silently after a downgrade.
+  credential.permissions = profileCatalog.value ? intersectGrants(credential.permissions, profileCatalog.value) : ['room.view']
+}, { flush: 'sync' })
+async function toggleRole(checked) {
+  limitEnabled.value = checked
+  if (!checked) {
+    credential.role = ''
+    credential.permissions = []
+    return
+  }
+  loadingRoles.value = true
+  try {
+    if (!catalog.value) {
+      const { roles, permissions } = await teamAPI.members()
+      catalog.value = { roles, permissions }
+    }
+    credential.role = 'viewer'
+    credential.permissions = profileCatalog.value ? roleDefaults(profileCatalog.value, credential.role) : ['room.view']
+  } catch (error) { fail(error) } finally { loadingRoles.value = false }
+}
 function chooseRoom(id, checked) { credential.roomIds = checked ? [...new Set([...credential.roomIds, id])] : credential.roomIds.filter(value => value !== id) }
-async function loadRooms() { roomsLoading.value = true; roomsError.value = false; try { rooms.value = (await roomsV2API.controlPlaneList({ all: true })).items || [] } catch (error) { roomsError.value = true; fail(error) } finally { roomsLoading.value = false } }
+async function loadRooms() {
+  roomsLoading.value = true
+  roomsError.value = false
+  try {
+    rooms.value = roomChoices((await roomsV2API.controlPlaneList({ all: true })).items || [])
+  } catch (error) {
+    roomsError.value = true
+    fail(error)
+  } finally { roomsLoading.value = false }
+}
 const endpoint = computed(() => {
   const url = new URL(props.mcpPath, window.location.origin)
   if (!url.searchParams.has('view')) url.searchParams.set('view', 'tasks')
@@ -69,7 +110,11 @@ async function revoke(token) {
 async function copy(value) {
   try { await navigator.clipboard.writeText(value); toast.success(t('ai.copied')) } catch { toast.error(t('ai.copyManually')) }
 }
-onMounted(() => { loadTokens(); loadRooms() })
+onMounted(async () => {
+  loadTokens()
+  loadRooms()
+  try { hasRoles.value = (await authAPI.session()).user?.role === 'owner' } catch { /* Older servers use profiles only. */ }
+})
 </script>
 
 <template>
@@ -130,9 +175,20 @@ onMounted(() => { loadTokens(); loadRooms() })
               </ToggleGroup>
               <FieldDescription>{{ t(`ai.profileHints.${credential.profile || 'game-read'}`) }}</FieldDescription>
             </Field>
-            <FieldSet :data-invalid="credential.profile !== 'panel-manage' && !credential.roomIds.length">
+            <div v-if="hasRoles" class="grid gap-3 rounded-md border p-3">
+              <Field orientation="horizontal">
+                <Switch id="ai-limit-role" :model-value="limitEnabled" :disabled="creating || loadingRoles" @update:model-value="toggleRole" />
+                <FieldLabel for="ai-limit-role">{{ t('team.tokenLimit') }}</FieldLabel>
+                <Spinner v-if="loadingRoles" />
+              </Field>
+              <FieldDescription>{{ t('team.tokenLimitHint') }}</FieldDescription>
+              <Button v-if="limitEnabled && !loadingRoles && !credential.role" type="button" variant="outline" @click="toggleRole(true)">{{ t('common.actions.retry') }}</Button>
+              <FieldError v-if="credential.role && !profileCatalog">{{ t('team.tokenUnavailable') }}</FieldError>
+              <RolePermissions v-if="credential.role && profileCatalog" v-model:role="credential.role" v-model:permissions="credential.permissions" :catalog="profileCatalog" :disabled="creating" />
+            </div>
+            <FieldSet :data-invalid="roomRequired && !credential.roomIds.length">
               <FieldLegend>{{ t('ai.allowedRooms') }}</FieldLegend>
-              <FieldDescription>{{ credential.profile === 'panel-manage' ? t('ai.allRoomsIfEmpty') : t('ai.chooseRooms') }}</FieldDescription>
+              <FieldDescription>{{ !roomRequired ? t('ai.allRoomsIfEmpty') : t('ai.chooseRooms') }}</FieldDescription>
               <Spinner v-if="roomsLoading" :aria-label="t('ai.reading', { tool: t('ai.room') })" />
               <Button v-else-if="roomsError" type="button" variant="outline" size="sm" class="self-start" @click="loadRooms">{{ t('ai.retry') }}</Button>
               <FieldGroup v-else class="max-h-48 overflow-auto">
@@ -141,17 +197,17 @@ onMounted(() => { loadTokens(); loadRooms() })
                   <FieldLabel :for="`ai-token-room-${room.id}`">{{ room.name }}</FieldLabel>
                 </Field>
               </FieldGroup>
-              <FieldError v-if="!roomsLoading && !roomsError && credential.profile !== 'panel-manage' && !credential.roomIds.length">{{ t('ai.chooseRooms') }}</FieldError>
+              <FieldError v-if="!roomsLoading && !roomsError && roomRequired && !credential.roomIds.length">{{ t('ai.chooseRooms') }}</FieldError>
             </FieldSet>
             <Field><FieldLabel for="ai-token-days">{{ t('ai.tokenDays') }}</FieldLabel><Input id="ai-token-days" v-model="credential.days" type="number" min="1" max="365" required :disabled="creating" /></Field>
           </FieldGroup>
-          <Button type="submit" :disabled="creating || !config.enabled || !tokenInput" class="self-start"><Spinner v-if="creating" data-icon="inline-start" /><KeyRound v-else data-icon="inline-start" />{{ t('ai.createToken') }}</Button>
+          <Button type="submit" :disabled="creating || loadingRoles || !config.enabled || !tokenInput" class="self-start"><Spinner v-if="creating" data-icon="inline-start" /><KeyRound v-else data-icon="inline-start" />{{ t('ai.createToken') }}</Button>
         </form>
       </CardContent>
       <CardFooter class="flex flex-col items-stretch gap-3">
         <h3 class="text-sm font-medium">{{ t('ai.credentials') }}</h3><p v-if="!tokens.length" class="text-sm text-muted-foreground">{{ t('ai.noTokens') }}</p>
         <div v-for="token in tokens" :key="token.id" class="flex flex-wrap items-center gap-2 rounded-md border p-3">
-          <div class="min-w-0 flex-1"><p class="break-words font-medium">{{ token.name }}</p><Badge variant="secondary">{{ t(`ai.profiles.${token.profile || 'panel-manage'}`) }}</Badge><p class="text-xs text-muted-foreground">{{ token.roomIds?.length ? token.roomIds.map(id => rooms.find(room => room.id === id)?.name || id).join('、') : t('ai.allRooms') }}</p><p class="text-xs text-muted-foreground">{{ t('ai.expires') }} {{ new Date(token.expiresAt).toLocaleString(locale) }}</p></div>
+          <div class="min-w-0 flex-1"><p class="break-words font-medium">{{ token.name }}</p><Badge variant="secondary">{{ t(`ai.profiles.${token.profile || 'panel-manage'}`) }}</Badge><Badge v-if="token.role" variant="outline">{{ t('team.roles.' + token.role) }}</Badge><p class="text-xs text-muted-foreground">{{ token.roomIds?.length ? token.roomIds.map(id => rooms.find(room => room.id === id)?.name || id).join('、') : t('ai.allRooms') }}</p><p class="text-xs text-muted-foreground">{{ t('ai.expires') }} {{ new Date(token.expiresAt).toLocaleString(locale) }}</p></div>
           <Button variant="outline" size="sm" :disabled="!!revoking" @click="revoke(token)">{{ t('ai.revoke') }}</Button>
         </div>
       </CardFooter>

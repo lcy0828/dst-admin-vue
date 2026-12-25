@@ -34,7 +34,7 @@ const variants = {
 }
 
 async function toggle(key, value) {
-  if (await save(key, value)) toast.success(t('saved'))
+  if (await save(key, value)) toast.success(t('saved'), { id: 'room-maintenance-saved', position: 'bottom-center', duration: 1800 })
 }
 
 const worldRows = computed(() => (snapshot.value?.worlds || []).map(world => {

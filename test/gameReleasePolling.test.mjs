@@ -53,6 +53,39 @@ function mount({ items = [fixture()], jobStatus = 'running', query = {}, history
   }
 }
 
+test('quick settings stop stale writes and reflect concurrent game update plans', async t => {
+  const room = { id: 'one', name: 'demo' }
+  const group = { roomId: room.id, id: 'group', name: 'room-maintenance', enabled: true }
+  const task = { roomId: room.id, id: 'check', groupId: group.id, enabled: true, action: 'game.update-empty', revision: 'one', schedule: '0 * * * *', timezone: 'UTC' }
+  const second = { ...task, id: 'second' }
+  let tasks = [task]
+  const writes = []
+  t.mock.method(api.roomsV2API, 'controlPlaneList', async () => ({ items: [room] }))
+  t.mock.method(api.automationV2API, 'tasks', async () => ({ items: tasks }))
+  t.mock.method(api.automationV2API, 'groups', async () => ({ items: [group] }))
+  t.mock.method(api.automationV2API, 'updateTask', async (id, taskId, input) => {
+    writes.push([id, taskId, input.enabled])
+    const saved = { ...task, enabled: input.enabled, revision: 'changed' }
+    tasks = [saved, second]
+    return saved
+  })
+  const view = mount({ items: [] })
+  try {
+    await settle()
+    const { roomAutoUpdates, saveRoomGameAutoUpdate, loadRoomAutoUpdates } = view.state
+    tasks = [task, second]
+    await saveRoomGameAutoUpdate(roomAutoUpdates.value[0], false)
+    assert.equal(writes.length, 0)
+    assert.equal(roomAutoUpdates.value[0].summary.multiple, true)
+    tasks = [task]
+    await loadRoomAutoUpdates()
+    await saveRoomGameAutoUpdate(roomAutoUpdates.value[0], false)
+    assert.deepEqual(writes, [['one', 'check', false]])
+    assert.equal(roomAutoUpdates.value[0].summary.multiple, true)
+    assert.equal(roomAutoUpdates.value[0].summary.enabled, true)
+  } finally { view.unmount() }
+})
+
 test('opening the page discovers externally started updates without session storage and uses real names', async () => {
   const view = mount()
   try {

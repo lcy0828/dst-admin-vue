@@ -31,8 +31,9 @@ const selected = computed(() => {
   }
   return null
 })
-const label = computed(() => selected.value?.name || t(props.loading ? 'roomScope.loading' : props.allowAll && !props.modelValue ? 'roomScope.all' : props.rooms.length ? 'roomScope.choose' : 'roomScope.empty'))
-const visibleRooms = computed(() => props.rooms.filter(room => String(room.name).toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())))
+const roomLabel = room => room?.displayName || room?.name
+const label = computed(() => roomLabel(selected.value) || t(props.loading ? 'roomScope.loading' : props.allowAll && !props.modelValue ? 'roomScope.all' : props.rooms.length ? 'roomScope.choose' : 'roomScope.empty'))
+const visibleRooms = computed(() => props.rooms.filter(room => String(roomLabel(room)).toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())))
 
 function select(value) {
   open.value = false
@@ -65,7 +66,7 @@ watch(open, () => { search.value = '' })
             <Button v-if="allowAll" :variant="!modelValue ? 'secondary' : 'ghost'" class="w-full justify-start" :aria-pressed="!modelValue" @click="select('')"><Check v-if="!modelValue" data-icon="inline-start" /><House v-else data-icon="inline-start" />{{ t('roomScope.all') }}</Button>
             <Button v-for="room in visibleRooms" :key="room.id" :variant="room === selected ? 'secondary' : 'ghost'" class="h-auto w-full justify-start py-2 text-left" :aria-pressed="room === selected" @click="select(String(room[valueKey]))">
               <Check v-if="room === selected" data-icon="inline-start" /><House v-else data-icon="inline-start" />
-              <span class="min-w-0 flex-1 truncate" :title="room.name">{{ room.name }}</span>
+              <span class="min-w-0 flex-1" :class="room.displayName ? 'whitespace-normal break-all' : 'truncate'" :title="roomLabel(room)">{{ roomLabel(room) }}</span>
               <span v-if="room.isRunning || room.status === 'running' || room.worlds?.some(world => world.status === 'running')" class="text-xs font-normal text-muted-foreground">{{ t('roomScope.running') }}</span>
               <span v-else-if="room.status === 'stopped' || (room.worlds?.length && room.worlds.every(world => world.status === 'stopped'))" class="text-xs font-normal text-muted-foreground">{{ t('roomScope.stopped') }}</span>
             </Button>

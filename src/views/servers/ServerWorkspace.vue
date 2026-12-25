@@ -2963,7 +2963,7 @@ export default {
     },
     openRoomAutoUpdateSettings() {
       if (!this.selectedRoomId) return
-      this.$router.push({ path: '/rooms/settings', query: { id: this.selectedRoomId, tab: 'auto-update' } })
+      this.$router.push({ path: '/rooms/maintenance', query: { roomId: this.selectedRoomId } })
     },
     openWorldPlacement() {
       this.$router.push({ path: '/rooms/settings', query: { id: this.selectedRoomId, deployment: 'edit' } })

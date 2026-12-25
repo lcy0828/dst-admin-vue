@@ -51,7 +51,7 @@ const { t } = useI18n()
 
 const displaySystemName = computed(() => props.systemName?.trim() || t('app.defaultName'))
 const userInitial = computed(() => (props.user.username || t('app.administrator')).trim().slice(0, 1).toUpperCase())
-const navigationSections = computed(() => navigationForFeatures(props.features, { fleetMode: props.fleetMode }))
+const navigationSections = computed(() => navigationForFeatures(props.features, { fleetMode: props.fleetMode, owner: props.user.role === 'owner' }))
 
 function isActive(path) {
   if (path === '/dashboard') return route.path === path

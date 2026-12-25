@@ -380,12 +380,14 @@ export const modMessages = {
         button: {
           auto: '模组自动更新：已开启',
           notify: '模组自动更新：仅检查',
+          prepare: '模组自动更新：仅下载',
           manual: '模组自动更新：未开启'
         },
         mode: {
           title: '更新方式',
           description: '在房间所在安装实例更新模组，共用这些安装的房间也会检查并重启。',
-          manual: '关闭', notify: '仅检查提醒', auto: '无人自动更新',
+          manual: '关闭', notify: '仅检查提醒', auto: '无人自动更新', prepare: '仅自动下载',
+          prepareDescription: '确认无人后下载，需要自行重启才会生效。',
           manualDescription: '只在你点击“立即检查”时读取 Workshop，不自动下载或重启。',
           notifyDescription: '定期检查并在页面提示可用更新，不改动运行节点。',
           autoDescription: '所有共用安装的房间无人时，在运行机器下载更新；等待无人宽限时间并再次确认后，重启原本运行的世界。'
@@ -1252,12 +1254,14 @@ export const modMessages = {
         button: {
           auto: 'Mod Auto-Update: On',
           notify: 'Mod Auto-Update: Check Only',
+          prepare: 'Mod Auto-Update: Download Only',
           manual: 'Mod Auto-Update: Off'
         },
         mode: {
           title: 'Update Mode',
           description: 'Update the room\'s installations. Rooms sharing them are also checked and restarted.',
-          manual: 'Off', notify: 'Check Only', auto: 'Auto-Update When Empty',
+          manual: 'Off', notify: 'Check Only', auto: 'Auto-Update When Empty', prepare: 'Download Only',
+          prepareDescription: 'Download when empty. Restart manually to apply the update.',
           manualDescription: 'Read Workshop only when you click Check Now. Nothing is downloaded or restarted automatically.',
           notifyDescription: 'Check on a schedule and show available updates without changing runtime nodes.',
           autoDescription: 'Wait until every room sharing the installations is empty, download on the runtime machines, then check again after the empty grace period and restart previously running worlds.'

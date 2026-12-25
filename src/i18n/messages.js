@@ -1,3 +1,5 @@
+import { playerSelfMessages } from './playerSelfMessages.js'
+import { teamMessages } from './teamMessages.js'
 import { noviceMessages } from './noviceMessages.js'
 import { roomReadinessMessages } from './roomReadinessMessages.js'
 import { serviceLogMessages } from './serviceLogMessages.js'
@@ -49,6 +51,8 @@ import { worldsMessages } from './worldsMessages.js'
 
 export const messages = {
   'zh-CN': {
+    ...playerSelfMessages['zh-CN'],
+    ...teamMessages['zh-CN'],
     ...noviceMessages['zh-CN'],
     ...roomReadinessMessages['zh-CN'],
     ...serviceLogMessages['zh-CN'],
@@ -592,6 +596,8 @@ export const messages = {
     }
   },
   'en-US': {
+    ...playerSelfMessages['en-US'],
+    ...teamMessages['en-US'],
     ...noviceMessages['en-US'],
     ...roomReadinessMessages['en-US'],
     ...serviceLogMessages['en-US'],

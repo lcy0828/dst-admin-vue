@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Spinner } from '@/components/ui/spinner'
 import ShareCopy from '@/views/rooms/ShareCopy.vue'
 
-const props = defineProps({ roomId: { type: String, required: true }, roomName: { type: String, default: '' } })
+const props = defineProps({ readOnly: Boolean, roomId: { type: String, required: true }, roomName: { type: String, default: '' } })
 const emit = defineEmits(['close', 'navigate', 'share'])
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -80,7 +80,7 @@ async function check() {
 }
 
 async function invite() {
-  if (busy.value || invitation.value || !friendCheck.value) return
+  if (props.readOnly || busy.value || invitation.value || !friendCheck.value) return
   request = new AbortController()
   const { signal } = request
   busy.value = 'invite'
@@ -164,10 +164,10 @@ onBeforeUnmount(cancel)
                 <p v-if="item.observedAt" class="text-xs text-muted-foreground">
                   {{ t('roomReadiness.observedAt', { time: time(item.observedAt) }) }}
                 </p>
-                <Button v-if="item.route" type="button" variant="outline" size="sm" :disabled="Boolean(busy)" @click="navigate(item.route)">
+                <Button v-if="!readOnly && item.route" type="button" variant="outline" size="sm" :disabled="Boolean(busy)" @click="navigate(item.route)">
                   {{ t('roomReadiness.actions.' + item.action) }}<ArrowRight data-icon="inline-end" />
                 </Button>
-                <div v-if="item.code === 'external' && friendCheck" class="space-y-2" aria-live="polite">
+                <div v-if="!readOnly && item.code === 'external' && friendCheck" class="space-y-2" aria-live="polite">
                   <template v-if="invitation">
                     <p class="select-all rounded-md bg-muted p-3">{{ instructions }}</p>
                     <div class="flex flex-wrap items-center gap-2">
@@ -192,7 +192,7 @@ onBeforeUnmount(cancel)
         </template>
       </div>
       <DialogFooter class="flex-row flex-wrap justify-end">
-        <Button v-if="report" type="button" variant="outline" :disabled="Boolean(busy)" @click="emit('share')">
+        <Button v-if="report && !readOnly" type="button" variant="outline" :disabled="Boolean(busy)" @click="emit('share')">
           <UserRoundPlus data-icon="inline-start" />{{ t('roomShare.title') }}
         </Button>
         <Button type="button" :disabled="Boolean(busy)" @click="check">

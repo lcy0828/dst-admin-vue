@@ -7,9 +7,11 @@ import {
   House,
   LayoutDashboard,
   Megaphone,
+  RefreshCw,
   RadioTower,
   ServerCog,
   Settings2,
+  ShieldCheck,
   Sparkles,
   UsersRound
 } from '@lucide/vue'
@@ -24,6 +26,7 @@ export const V2_NAVIGATION = [
   {
     labelKey: 'navigation.sections.services',
     items: [
+      { labelKey: 'rooms.settings.automaticMaintenance', to: '/rooms/maintenance', icon: RefreshCw },
       {
         labelKey: 'navigation.servers',
         icon: ServerCog,
@@ -68,6 +71,7 @@ export const V2_NAVIGATION = [
         icon: UsersRound,
         children: [
           { labelKey: 'navigation.playerList', to: '/players/list' },
+          { labelKey: 'playerSelf.title', to: '/players/self-service', ownerOnly: true, requiresFeature: 'playerSelfService' },
           { labelKey: 'navigation.bans', to: '/players/bans' }
         ]
       }
@@ -119,7 +123,7 @@ export const V2_NAVIGATION = [
   }
 ]
 
-export function navigationForFeatures(features = {}, { fleetMode = true } = {}) {
+export function navigationForFeatures(features = {}, { fleetMode = true, owner = false } = {}) {
   const commonPaths = ['/dashboard', '/rooms/list', '/players/list', '/mods', '/backups', '/system/settings']
   const all = V2_NAVIGATION.flatMap(section => section.items)
   const flat = all.flatMap(item => item.children?.map(child => ({ ...child, icon: item.icon })) || [item])
@@ -128,13 +132,16 @@ export function navigationForFeatures(features = {}, { fleetMode = true } = {}) 
     if (!fleetMode && item.labelKey === 'navigation.agents') return []
     if (item.children) {
       const children = item.children.filter(child => (
-        !commonPaths.includes(child.to)
+        (!child.ownerOnly || owner)
+        && (!child.requiresFeature || features[child.requiresFeature] === true)
+        && !commonPaths.includes(child.to)
         && (fleetMode || child.to !== '/rooms/topology')
       ))
       return children.length ? [{ ...item, children }] : []
     }
     return commonPaths.includes(item.to) ? [] : [item]
   }).filter(item => !item.requiresFeature || features[item.requiresFeature] !== false)
+  if (owner) more.push({ labelKey: 'team.title', to: '/system/team', icon: ShieldCheck })
   if (!fleetMode) {
     more.push({
       labelKey: 'navigation.fleetDeployment',

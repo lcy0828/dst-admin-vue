@@ -131,7 +131,7 @@
               </p>
             </div>
           </template>
-          <div class="flex items-center justify-between gap-2 border-t pt-2">
+          <div v-if="!readOnly" class="flex items-center justify-between gap-2 border-t pt-2">
             <span class="leading-snug text-muted-foreground">{{ $t('servers.workspace.chat.rescanHint') }}</span>
             <UiButton size="sm" variant="outline" class="h-7 shrink-0 text-xs" :disabled="repairSubmitting || Boolean(activeRepair)" @click="repairHistory">
               <Spinner v-if="repairSubmitting || activeRepair" data-icon="inline-start" />
@@ -308,6 +308,7 @@ export default {
     TriangleAlert, UiButton, UiSelect, UiTable, XIcon
   },
   props: {
+    readOnly: Boolean,
     roomId: { type: String, required: true },
     worlds: { type: Array, default: () => [] }
   },
@@ -374,6 +375,7 @@ export default {
       return (this.parseProblems || []).map(item => formatChatParseProblem(item, this.worlds)).filter(Boolean)
     },
     showPrimaryRepairAction() {
+      if (this.readOnly) return false
       return shouldShowPrimaryChatRepairAction({
         historyAvailable: this.historyAvailable,
         syncState: this.syncState,
@@ -419,6 +421,7 @@ export default {
   },
   methods: {
     async repairHistory() {
+      if (this.readOnly) return
       const roomId = this.roomId
       this.repairSubmitting = true
       try {

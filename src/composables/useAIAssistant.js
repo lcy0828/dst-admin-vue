@@ -26,7 +26,7 @@ export function provideAIAssistant() {
   window.addEventListener('pagehide', flush)
   window.addEventListener('beforeunload', flush)
   watch(() => route.path, path => {
-    if (['/login', '/setup'].includes(path)) session.reset()
+    if (['/login', '/setup', '/my-rooms'].includes(path)) session.reset()
   })
   onBeforeUnmount(() => { clearTimeout(persistTimer); window.removeEventListener('pagehide', flush); window.removeEventListener('beforeunload', flush); session.reset() })
   return session

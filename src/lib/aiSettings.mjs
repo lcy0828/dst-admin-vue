@@ -1,3 +1,5 @@
+import { validGrants } from './team.mjs'
+
 export const DEFAULT_AI_LIMITS = Object.freeze({ maxRounds: 8, maxToolCalls: 12, timeoutSeconds: 150 })
 
 export function aiSettingsForm(config = {}) {
@@ -30,5 +32,7 @@ export function aiTokenInput(value) {
       !['game-read', 'game-manage', 'panel-manage'].includes(profile) || roomIds.length > 64 ||
       roomIds.some(id => typeof id !== 'string' || !id || id.length > 255 || /[\0\r\n]/.test(id)) ||
       (profile !== 'panel-manage' && roomIds.length === 0)) return null
-  return { name, days, profile, roomIds }
+  if (!value.role) return { name, days, profile, roomIds }
+  if (!validGrants({ ...value, roomIds })) return null
+  return { name, days, profile, roomIds, role: value.role, permissions: [...value.permissions] }
 }

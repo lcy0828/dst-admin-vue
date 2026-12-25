@@ -15,7 +15,8 @@ async function resolveDefaultV2Apis() {
 
 export function modUpdateModeFromPolicy(policy = {}) {
   if (!policy || !policy.autoCheck) return 'manual'
-  return policy.autoPrepare && policy.applyWhenEmpty ? 'auto' : 'notify'
+  if (!policy.autoPrepare) return 'notify'
+  return policy.applyWhenEmpty ? 'auto' : 'prepare'
 }
 
 export function normalizeModUpdateDraft(policy = {}) {
@@ -34,15 +35,15 @@ export function normalizeModUpdateDraft(policy = {}) {
 }
 
 export function buildModUpdatePolicyPayload(draft = {}, expectedRevision = '') {
-  const mode = ['manual', 'notify', 'auto'].includes(draft.mode) ? draft.mode : 'manual'
+  const mode = ['manual', 'notify', 'prepare', 'auto'].includes(draft.mode) ? draft.mode : 'manual'
   const automatic = mode === 'auto'
-  const notify = mode === 'notify'
+  const prepare = automatic || mode === 'prepare'
   return {
-    autoCheck: automatic || notify,
-    autoPrepare: automatic,
+    autoCheck: mode !== 'manual',
+    autoPrepare: prepare,
     applyWhenEmpty: automatic,
     restartWithPlayers: false,
-    gameAnnouncement: automatic ? draft.gameAnnouncement !== false : true,
+    gameAnnouncement: draft.gameAnnouncement !== false,
     checkIntervalMinutes: Number(draft.checkIntervalMinutes) || 15,
     emptyGraceSeconds: Number(draft.emptyGraceSeconds) || 60,
     expectedRevision: String(expectedRevision || '')
@@ -77,11 +78,11 @@ export function summarizeModAutoUpdate(overview) {
     }
     return { mode, state: 'auto', statusKey: 'auto', enabled: true, variant: 'success', availableCount, pendingCount }
   }
-  if (mode === 'notify') {
+  if (mode === 'notify' || mode === 'prepare') {
     return {
       mode,
-      state: 'notify',
-      statusKey: 'notify',
+      state: mode,
+      statusKey: mode,
       enabled: false,
       variant: availableCount > 0 ? 'warning' : 'secondary',
       availableCount,
@@ -111,22 +112,24 @@ export function summarizeGameAutoUpdate(tasks = [], groups = []) {
     task => task?.action === GAME_AUTO_UPDATE_ACTION
   )
   if (!gameTasks.length) {
+    const paused = Array.isArray(groups) && groups.some(group => group.name === ROOM_MAINTENANCE_GROUP_NAME && !group.enabled)
     return {
       configured: false,
       enabled: false,
-      groupPaused: false,
+      groupPaused: paused,
       multiple: false,
-      state: 'manual',
-      statusKey: 'manual',
-      variant: 'outline',
+      state: paused ? 'groupPaused' : 'manual',
+      statusKey: paused ? 'groupPaused' : 'manual',
+      variant: paused ? 'warning' : 'outline',
       schedule: GAME_AUTO_UPDATE_SCHEDULES.every15,
       preset: 'every15',
       task: null
     }
   }
-  const task = gameTasks[0]
-  const group = (Array.isArray(groups) ? groups : []).find(item => (item?.id || item?.groupId) === task.groupId)
-  const groupPaused = Boolean(group && !group.enabled)
+  const activeGroups = new Set((Array.isArray(groups) ? groups : [])
+    .filter(group => group?.enabled).map(group => group.id || group.groupId))
+  const task = gameTasks.find(item => item.enabled && activeGroups.has(item.groupId)) || gameTasks[0]
+  const groupPaused = !activeGroups.has(task.groupId)
   const enabled = Boolean(task.enabled && !groupPaused)
   const failed = task.lastStatus === 'failed'
   const statusKey = groupPaused
@@ -250,11 +253,12 @@ export async function configureRoomGameAutoUpdate(roomId, {
   enabled = true,
   preset = '',
   schedule = '',
-  timezone = systemTimeZone(),
+  timezone = '',
   taskName = '无人时更新游戏并重启',
   tasks = null,
   groups = null,
   enablePausedGroup = false,
+  active = () => true,
   automationApi = null
 } = {}) {
   const client = automationApi || (await resolveDefaultV2Apis()).automationV2API
@@ -268,10 +272,13 @@ export async function configureRoomGameAutoUpdate(roomId, {
     ? groups
     : ((await client.groups(roomId))?.items || [])
   const gameTasks = resolvedTasks.filter(item => item?.action === GAME_AUTO_UPDATE_ACTION)
+  if (gameTasks.length > 1) throw new TypeError('Multiple game update schedules')
   const existingTask = gameTasks[0] || null
-
-  let group = resolvedGroups.find(item => item?.id === existingTask?.groupId) ||
-    resolvedGroups.find(item => item?.name === ROOM_MAINTENANCE_GROUP_NAME)
+  if (!existingTask && !enabled) return { task: null, group: null, tasks: [], groups: resolvedGroups }
+  let group = existingTask
+    ? resolvedGroups.find(item => item?.id === existingTask.groupId)
+    : resolvedGroups.find(item => item?.name === ROOM_MAINTENANCE_GROUP_NAME)
+  if (existingTask && !group) throw new TypeError('Missing game update group')
 
   let nextGroups = [...resolvedGroups]
   if (!group) {
@@ -296,20 +303,22 @@ export async function configureRoomGameAutoUpdate(roomId, {
   const payload = {
     enabled: Boolean(enabled),
     schedule: resolvedSchedule,
-    timezone: String(timezone || systemTimeZone()).trim() || systemTimeZone(),
+    timezone: String(timezone || existingTask?.timezone || systemTimeZone()).trim() || systemTimeZone(),
     groupId: group.id,
     name: existingTask?.name || taskName,
     description: existingTask?.description || '',
     action: GAME_AUTO_UPDATE_ACTION,
     worldIds: [],
     parameters: {},
-    timeoutSeconds: 3600,
+    timeoutSeconds: existingTask?.timeoutSeconds ?? 3600,
     retryTimes: 0,
-    retryIntervalSeconds: 60,
+    retryIntervalSeconds: existingTask?.retryIntervalSeconds ?? 60,
     dependencies: existingTask?.dependencies || [],
     expectedRevision: existingTask?.revision || ''
   }
 
+  // A room switch may have occurred during the separate group creation.
+  if (!active()) throw new TypeError('Room changed')
   const savedTask = existingTask
     ? await client.updateTask(roomId, existingTask.id, payload)
     : await client.createTask(roomId, payload)

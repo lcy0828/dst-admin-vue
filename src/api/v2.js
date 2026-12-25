@@ -17,6 +17,7 @@ const GAME_RELEASE_REQUEST_TIMEOUT = 65_000
 const GAME_VERSION_REQUEST_TIMEOUT = 12_000
 const RUNTIME_OVERVIEW_REQUEST_TIMEOUT = 35_000
 const VAULT_IMPORT_TIMEOUT = 4 * 60 * 60 * 1000
+export const SESSION_EXPIRED_EVENT = 'dst-admin:session-expired'
 let csrfToken = ''
 const authSessionCache = createAsyncResourceCache({ ttlMs: 1_000 })
 const capabilityCache = createAsyncResourceCache({ ttlMs: 30_000 })
@@ -126,6 +127,11 @@ client.interceptors.response.use(response => {
     }))
   }
   const envelope = response.data
+  if (response.status === 401 && ['AUTH_REQUIRED', 'SESSION_INVALID'].includes(envelope?.error?.code)) {
+    authSessionCache.invalidate()
+    csrfToken = ''
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+  }
   return Promise.reject(new APIError(
     response.status,
     envelope?.error || { code: 'INVALID_RESPONSE', message: 'The server returned an invalid response.' },

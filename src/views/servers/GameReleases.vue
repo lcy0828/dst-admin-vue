@@ -54,11 +54,9 @@ import {
   MANAGEMENT_SCOPE_TARGET,
   managementScopeRequest,
 } from '@/lib/managementScope.mjs'
-import {
-  configureRoomGameAutoUpdate,
-  summarizeFleetGameAutoUpdate,
-  summarizeGameAutoUpdate
-} from '@/lib/roomAutoUpdateSupport.mjs'
+import { summarizeFleetGameAutoUpdate } from '@/lib/roomAutoUpdateSupport.mjs'
+import { readGameSchedule, saveGameSchedule } from '@/lib/roomMaintenance.mjs'
+import { labeledRooms } from '@/lib/roomChoices.mjs'
 
 const route = useRoute()
 const router = useRouter()
@@ -129,7 +127,7 @@ const fleetGameAutoUpdateLabel = computed(() => {
   return t(`gameReleases.autoUpdate.states.${key}`, summary)
 })
 const canEnableAllGameAutoUpdate = computed(() =>
-  scopedRoomAutoUpdates.value.some(entry => !entry.summary.enabled && !entry.summary.multiple && entry.summary.state !== 'unknown')
+  scopedRoomAutoUpdates.value.some(entry => !entry.summary.enabled && !entry.summary.issue && entry.summary.state !== 'unknown')
 )
 const scopedReleases = computed(() => {
   if (managementScope.value.kind !== MANAGEMENT_SCOPE_TARGET) return releases.value
@@ -235,32 +233,10 @@ async function loadRoomAutoUpdates() {
   autoUpdateLoading.value = true
   try {
     const response = await roomsV2API.controlPlaneList()
-    const rooms = Array.isArray(response?.items) ? response.items : []
+    const rooms = labeledRooms(Array.isArray(response?.items) ? response.items : [])
     const entries = await Promise.all(rooms.map(async room => {
-      try {
-        const [tasksResult, groupsResult] = await Promise.all([
-          automationV2API.tasks(room.id),
-          automationV2API.groups(room.id)
-        ])
-        const tasks = Array.isArray(tasksResult?.items) ? tasksResult.items : []
-        const groups = Array.isArray(groupsResult?.items) ? groupsResult.items : []
-        const summary = summarizeGameAutoUpdate(tasks, groups)
-        return {
-          room,
-          tasks,
-          groups,
-          summary,
-          preset: summary.preset || 'every15'
-        }
-      } catch {
-        return {
-          room,
-          tasks: [],
-          groups: [],
-          summary: { state: 'unknown', statusKey: 'unknown', enabled: false, preset: 'every15' },
-          preset: 'every15'
-        }
-      }
+      const summary = await readGameSchedule(room.id, automationV2API).catch(() => unknownSchedule())
+      return { room, summary, preset: summary.preset || 'every15' }
     }))
     if (sequence === autoUpdateSequence) {
       autoUpdateReadFailed.value = false
@@ -278,53 +254,61 @@ async function loadRoomAutoUpdates() {
   }
 }
 
+const unknownSchedule = () => ({ state: 'unknown', enabled: false, preset: 'every15' })
+const autoUpdateBusy = computed(() => autoUpdateLoading.value || !!autoUpdateSavingRoomId.value || autoUpdateBulkSaving.value)
 function openAutoUpdateDialog() {
   autoUpdateDialogOpen.value = true
-  void loadRoomAutoUpdates()
+  if (!autoUpdateBusy.value) void loadRoomAutoUpdates()
+}
+
+async function saveSchedule(entry, enabled, preset) {
+  const sequence = autoUpdateSequence
+  const scope = managementScope.value
+  const active = () => !disposed && sequence === autoUpdateSequence && scope === managementScope.value
+  const outcome = await saveGameSchedule(entry.room.id, automationV2API, entry.summary, {
+    enabled: Boolean(enabled),
+    preset: preset === 'custom' ? '' : preset,
+    schedule: preset === 'custom' ? entry.summary.schedule : '',
+    taskName: t('novice.gameAutoUpdateTaskName')
+  }, active)
+  if (!active()) {
+    if (!disposed) await loadRoomAutoUpdates()
+    return false
+  }
+  entry.summary = outcome.schedule || unknownSchedule()
+  entry.preset = entry.summary.preset || 'every15'
+  if (!outcome.warning) return true
+  toast.warning(t('gameReleases.autoUpdate.' + outcome.warning))
+  return false
 }
 
 async function saveRoomGameAutoUpdate(entry, enabled, preset = entry.preset || 'every15') {
-  if (!entry?.room?.id || entry.summary?.multiple || entry.summary?.state === 'unknown' || autoUpdateSavingRoomId.value || autoUpdateBulkSaving.value) return
+  if (!entry?.room?.id || entry.summary.issue || entry.summary.state === 'unknown' || autoUpdateBusy.value) return
   autoUpdateSavingRoomId.value = entry.room.id
   try {
-    await configureRoomGameAutoUpdate(entry.room.id, {
-      enabled: Boolean(enabled),
-      preset: preset === 'custom' ? '' : preset,
-      schedule: preset === 'custom' ? entry.summary?.schedule || '' : '',
-      taskName: t('novice.gameAutoUpdateTaskName'),
-      tasks: entry.tasks,
-      groups: entry.groups,
-      enablePausedGroup: true
-    })
-    toast.success(t('gameReleases.autoUpdate.saved'))
-    await loadRoomAutoUpdates()
+    if (await saveSchedule(entry, enabled, preset)) toast.success(t('gameReleases.autoUpdate.saved'))
   } catch (error) {
+    if (disposed) return
     toast.error(t('gameReleases.autoUpdate.saveFailed', { error: error?.message || t('common.errors.unknown') }))
+    await loadRoomAutoUpdates()
   } finally {
     autoUpdateSavingRoomId.value = ''
   }
 }
 
 async function enableAllGameAutoUpdate() {
-  const targets = scopedRoomAutoUpdates.value.filter(entry => !entry.summary.enabled && !entry.summary.multiple && entry.summary.state !== 'unknown')
-  if (!targets.length || autoUpdateBulkSaving.value || autoUpdateSavingRoomId.value) return
+  const targets = scopedRoomAutoUpdates.value.filter(entry => !entry.summary.enabled && !entry.summary.issue && entry.summary.state !== 'unknown')
+  if (!targets.length || autoUpdateBusy.value) return
   autoUpdateBulkSaving.value = true
   try {
     for (const entry of targets) {
-      await configureRoomGameAutoUpdate(entry.room.id, {
-        enabled: true,
-        preset: entry.preset === 'custom' ? '' : (entry.preset || 'every15'),
-        schedule: entry.preset === 'custom' ? entry.summary?.schedule || '' : '',
-        taskName: t('novice.gameAutoUpdateTaskName'),
-        tasks: entry.tasks,
-        groups: entry.groups,
-        enablePausedGroup: true
-      })
+      if (!await saveSchedule(entry, true, entry.preset)) return
     }
     toast.success(t('gameReleases.autoUpdate.saved'))
-    await loadRoomAutoUpdates()
   } catch (error) {
+    if (disposed) return
     toast.error(t('gameReleases.autoUpdate.saveFailed', { error: error?.message || t('common.errors.unknown') }))
+    await loadRoomAutoUpdates()
   } finally {
     autoUpdateBulkSaving.value = false
   }
@@ -333,7 +317,7 @@ async function enableAllGameAutoUpdate() {
 function openRoomSettingsAutoUpdate(roomId) {
   if (!roomId) return
   autoUpdateDialogOpen.value = false
-  router.push({ path: '/rooms/settings', query: { id: roomId, tab: 'auto-update' } })
+  router.push({ path: '/rooms/maintenance', query: { roomId } })
 }
 
 function selectLoadConfirmation(value) {
@@ -806,7 +790,7 @@ async function pollActivity(jobId, releaseId = '', generation = pollGeneration) 
           >
             <div class="flex min-w-0 flex-col gap-1">
               <div class="flex flex-wrap items-center gap-2">
-                <strong class="truncate text-sm font-medium">{{ entry.room.name }}</strong>
+                <strong class="break-all text-sm font-medium">{{ entry.room.displayName || entry.room.name }}</strong>
                 <Badge :variant="entry.summary.enabled ? 'secondary' : 'outline'">
                   {{ t(`gameReleases.autoUpdate.roomStates.${entry.summary.multiple ? 'multiple' : entry.summary.state}`) }}
                 </Badge>
@@ -823,7 +807,7 @@ async function pollActivity(jobId, releaseId = '', generation = pollGeneration) 
             <div class="flex flex-wrap items-center gap-2">
               <UiSelect
                 :model-value="entry.preset"
-                :disabled="autoUpdateSavingRoomId === entry.room.id || autoUpdateBulkSaving || entry.summary.multiple || entry.summary.state === 'unknown'"
+                :disabled="autoUpdateBusy || Boolean(entry.summary.issue) || entry.summary.state === 'unknown'"
                 @update:model-value="value => { entry.preset = value; if (entry.summary.enabled) saveRoomGameAutoUpdate(entry, true, value) }"
               >
                 <SelectTrigger class="w-40">
@@ -841,7 +825,7 @@ async function pollActivity(jobId, releaseId = '', generation = pollGeneration) 
               <Switch
                 :id="`room-game-auto-update-${entry.room.id}`"
                 :model-value="entry.summary.enabled"
-                :disabled="autoUpdateSavingRoomId === entry.room.id || autoUpdateBulkSaving || entry.summary.multiple || entry.summary.state === 'unknown'"
+                :disabled="autoUpdateBusy || Boolean(entry.summary.issue) || entry.summary.state === 'unknown'"
                 @update:model-value="checked => saveRoomGameAutoUpdate(entry, checked, entry.preset)"
               />
             </div>
@@ -851,7 +835,7 @@ async function pollActivity(jobId, releaseId = '', generation = pollGeneration) 
           <UiButton
             v-if="canEnableAllGameAutoUpdate"
             variant="secondary"
-            :disabled="autoUpdateBulkSaving || Boolean(autoUpdateSavingRoomId)"
+            :disabled="autoUpdateBusy"
             @click="enableAllGameAutoUpdate"
           >
             <Spinner v-if="autoUpdateBulkSaving" data-icon="inline-start" />
